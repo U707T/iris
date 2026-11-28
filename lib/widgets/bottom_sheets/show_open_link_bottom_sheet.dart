@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:iris/models/file.dart';
+import 'package:iris/utils/check_content_type.dart';
 import 'package:iris/store/use_app_store.dart';
 import 'package:iris/store/use_play_queue_store.dart';
 import 'package:iris/utils/get_localizations.dart';
@@ -33,10 +34,11 @@ class OpenLinkBottomSheet extends HookWidget {
         usePlayQueueStore().update(
           playQueue: [
             PlayQueueItem(
-              file: FileItem(
-                name: url.value,
-                uri: url.value,
-                type: ContentType.video,
+              // 链接的扩展名能看出类型时就按它来（音频流不再黑屏），
+              // 看不出来时仍按视频处理
+              file: fileItemFromUri(
+                url.value,
+                fallback: ContentType.video,
               ),
               index: 0,
             )

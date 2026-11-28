@@ -6,7 +6,7 @@ import 'package:iris/models/file.dart';
 import 'package:iris/models/progress.dart';
 
 Progress _progress(String uri) => Progress(
-  file: FileItem(name: 'a', uri: uri),
+  file: FileItem(type: ContentType.video, name: 'a', uri: uri),
   dateTime: DateTime.utc(2026),
   position: const Duration(seconds: 20),
   duration: const Duration(minutes: 1),

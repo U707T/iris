@@ -38,8 +38,8 @@ class _Controller extends Fake implements VideoController {
   final notifier = ValueNotifier<PlatformVideoController?>(null);
 }
 
-const _a = FileItem(name: 'a.mp4', uri: '/a.mp4');
-const _b = FileItem(name: 'b.mp4', uri: '/b.mp4');
+const _a = FileItem(type: ContentType.video, name: 'a.mp4', uri: '/a.mp4');
+const _b = FileItem(type: ContentType.video, name: 'b.mp4', uri: '/b.mp4');
 const _item = PlayQueueItem(file: _b, index: 8);
 
 Future<void> _pump(WidgetTester tester, ShortVideoSlot? slot) =>

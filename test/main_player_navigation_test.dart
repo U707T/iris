@@ -28,8 +28,8 @@ void main() {
         ),
       );
       await store.ready;
-      const a = FileItem(name: 'a.mp4', uri: '/a.mp4');
-      const b = FileItem(name: 'b.mp4', uri: '/b.mp4');
+      const a = FileItem(type: ContentType.video, name: 'a.mp4', uri: '/a.mp4');
+      const b = FileItem(type: ContentType.video, name: 'b.mp4', uri: '/b.mp4');
       await store.update(
         playQueue: [
           const PlayQueueItem(file: a, index: 94),

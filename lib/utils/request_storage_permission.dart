@@ -44,6 +44,27 @@ Future<PermissionStatus> requestStoragePermission() async {
   }
 }
 
+/// 重新读一次当前存储权限并写回 [globals.storagePermissionStatus]。
+///
+/// 「所有文件访问」（Android 11+）只能在系统设置里授予：`request()` 把用户送到
+/// 设置页后立刻返回，此时状态还是 denied。用户改完回到应用时状态才真正变成
+/// granted —— 界面必须在回到前台时补读一次，否则会一直停在"授予权限"按钮上，
+/// 非得再点一次才肯刷新。
+Future<PermissionStatus> refreshStoragePermissionStatus() async {
+  if (!Platform.isAndroid) {
+    return PermissionStatus.granted;
+  }
+
+  try {
+    final status = await (await _storagePermission()).status;
+    globals.storagePermissionStatus = status;
+    return status;
+  } catch (e) {
+    logger('Failed to refresh storage permission: $e');
+    return globals.storagePermissionStatus ?? PermissionStatus.denied;
+  }
+}
+
 Future<bool> isAndroid11OrHigher() async {
   DeviceInfoPlugin deviceInfo = DeviceInfoPlugin();
   AndroidDeviceInfo androidInfo = await deviceInfo.androidInfo;

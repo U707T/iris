@@ -33,6 +33,27 @@ class Files extends HookWidget {
     final refreshState = useState(false);
     void refresh() => refreshState.value = !refreshState.value;
 
+    // 权限状态要跟着「回到前台」重新读一遍：
+    // Android 11+ 的「所有文件访问」只能在系统设置里授予，request() 把用户送到
+    // 设置页时就已经返回了，那时状态还是 denied。只在按钮回调里更新 globals
+    // 的话，用户授权回来仍会看到"授予权限"，得再点一次才刷新。
+    final storagePermissionStatus = useState<PermissionStatus?>(
+      globals.storagePermissionStatus,
+    );
+    final appLifecycle = useAppLifecycleState();
+    useEffect(() {
+      if (!Platform.isAndroid) return null;
+      if (appLifecycle != null && appLifecycle != AppLifecycleState.resumed) {
+        return null;
+      }
+      var alive = true;
+      () async {
+        final status = await refreshStoragePermissionStatus();
+        if (alive) storagePermissionStatus.value = status;
+      }();
+      return () => alive = false;
+    }, [appLifecycle]);
+
     final sortBy = useAppStore().select(context, (state) => state.sortBy);
     final sortOrder = useAppStore().select(context, (state) => state.sortOrder);
     final folderFirst = useAppStore().select(
@@ -134,13 +155,14 @@ class Files extends HookWidget {
           Platform.isAndroid &&
           storage is LocalStorage &&
           !isSafStorage &&
-          globals.storagePermissionStatus != PermissionStatus.granted;
+          storagePermissionStatus.value != PermissionStatus.granted;
 
       if (needsStoragePermission) {
         return Center(
           child: ElevatedButton(
             onPressed: () async {
               final status = await requestStoragePermission();
+              storagePermissionStatus.value = status;
               // 永久拒绝后 request() 不会再弹框, 只能把用户送到系统设置。
               if (status.isPermanentlyDenied || status.isRestricted) {
                 await openAppSettings();

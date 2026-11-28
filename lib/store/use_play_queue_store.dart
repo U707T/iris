@@ -179,7 +179,9 @@ class PlayQueueStore extends PersistentStore<PlayQueueState> {
           final state = PlayQueueState(
             playQueue: [
               PlayQueueItem(
-                file: FileItem(name: uri, uri: uri),
+                // 命令行 / Intent 直接给 URL: 扩展名能看出类型就按它来,
+                // 看不出来时仍按视频处理（与「打开链接」一致）
+                file: fileItemFromUri(uri, fallback: ContentType.video),
                 index: 0,
               ),
             ],
@@ -221,9 +223,9 @@ class PlayQueueStore extends PersistentStore<PlayQueueState> {
           return PlayQueueState(
             playQueue: [
               PlayQueueItem(
-                file: FileItem(
+                file: fileItemFromUri(
+                  file.uri,
                   name: file.name,
-                  uri: file.uri,
                   size: file.length,
                 ),
                 index: 0,

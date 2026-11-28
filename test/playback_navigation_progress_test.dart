@@ -67,9 +67,9 @@ void main() {
     tester,
   ) async {
     const files = [
-      FileItem(name: 'a', uri: '/a.mp4'),
-      FileItem(name: 'b', uri: '/b.mp4'),
-      FileItem(name: 'c', uri: '/c.mp4'),
+      FileItem(type: ContentType.video, name: 'a', uri: '/a.mp4'),
+      FileItem(type: ContentType.video, name: 'b', uri: '/b.mp4'),
+      FileItem(type: ContentType.video, name: 'c', uri: '/c.mp4'),
     ];
     final historyStore = HistoryStore(
       persistence: JsonPersistence<HistoryState>(
@@ -240,7 +240,7 @@ void main() {
   testWidgets('equal files in different entries each restore only once', (
     tester,
   ) async {
-    const file = FileItem(name: 'same', uri: '/same.mp4');
+    const file = FileItem(type: ContentType.video, name: 'same', uri: '/same.mp4');
     final historyStore = HistoryStore(
       persistence: JsonPersistence<HistoryState>(
         store: _MemoryStore(),
@@ -361,6 +361,82 @@ void main() {
     expect(
       player.trace.where((event) => event.startsWith('seek:')),
       hasLength(2),
+    );
+  });
+
+  testWidgets('音频同样恢复历史进度（不再只认视频）', (tester) async {
+    const audio = FileItem(
+      type: ContentType.audio,
+      name: 'song',
+      uri: '/music/song.mp3',
+    );
+    final historyStore = HistoryStore(
+      persistence: JsonPersistence<HistoryState>(
+        store: _MemoryStore(),
+        key: 'history',
+        fromJson: HistoryState.fromJson,
+        toJson: (state) => state.toJson(),
+      ),
+    );
+    StoreLocator().put(HistoryStore, historyStore);
+    await tester.pump();
+    await historyStore.ready;
+    final initialHistoryWrite = historyStore.add(
+      Progress(
+        dateTime: DateTime.utc(2026),
+        position: const Duration(seconds: 30),
+        duration: const Duration(minutes: 2),
+        file: audio,
+      ),
+    );
+    await tester.pump();
+    await initialHistoryWrite;
+
+    final player = _Player();
+    player.backendState.duration = const Duration(minutes: 2);
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.idle();
+      final cleanup = () async {
+        final locator = StoreLocator();
+        await locator.delete(HistoryStore);
+        await locator.dispose();
+      }();
+      await tester.pump();
+      await tester.idle();
+      await cleanup;
+    });
+
+    await tester.pumpWidget(
+      HookBuilder(
+        builder: (_) {
+          final history =
+              useStream(historyStore.stream).data ?? historyStore.state;
+          usePlayerProgress(
+            player: player,
+            file: audio,
+            entryIndex: 0,
+            ownsCurrentMedia: () => true,
+            isReady: true,
+            duration: player.state.duration,
+            alwaysPlayFromBeginning: false,
+            history: history.history,
+          );
+          return const SizedBox.shrink();
+        },
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(
+      player.state.position,
+      const Duration(seconds: 30),
+      reason: '历史里有音频进度，打开时必须续播（以前只有视频会恢复）',
+    );
+    expect(
+      player.trace.where((event) => event.startsWith('seek:')),
+      hasLength(1),
     );
   });
 }

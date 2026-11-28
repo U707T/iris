@@ -7,6 +7,7 @@ import 'package:flutter_zustand/flutter_zustand.dart';
 import 'package:iris/info.dart';
 import 'package:iris/l10n/app_localizations.dart';
 import 'package:iris/models/file.dart';
+import 'package:iris/utils/check_content_type.dart';
 import 'package:iris/pages/home/home.dart';
 import 'package:iris/store/use_app_store.dart';
 import 'package:iris/store/use_history_store.dart';
@@ -18,6 +19,7 @@ import 'package:iris/utils/logger.dart';
 import 'package:iris/utils/picture_in_picture.dart';
 import 'package:iris/utils/platform.dart';
 import 'package:iris/utils/request_storage_permission.dart';
+import 'package:iris/utils/window_state.dart';
 import 'package:iris/utils/windows_a11y_compat.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -77,16 +79,27 @@ void main(List<String> arguments) async {
   if (isDesktop) {
     await windowManager.ensureInitialized();
 
-    WindowOptions windowOptions = const WindowOptions(
-      size: Size(1280, 720),
+    // 记忆的窗口尺寸直接进 WindowOptions: 先以 1280x720 显示、首帧后再
+    // setBounds，每次启动都会看到窗口"闪一下再跳过去"。位置没法放进
+    // WindowOptions（没有 position 字段），由 applySavedWindowState 在
+    // show() 之前补上。
+    final appState = useAppStore().state;
+    final Rect? savedBounds = appState.rememberWindowSize
+        ? windowBoundsFromState(appState.windowBounds)
+        : null;
+
+    WindowOptions windowOptions = WindowOptions(
+      size: savedBounds?.size ?? const Size(1280, 720),
       minimumSize: globals.minimumWindowSize,
-      center: true,
+      center: savedBounds == null,
       backgroundColor: Colors.transparent,
       skipTaskbar: false,
       titleBarStyle: TitleBarStyle.hidden,
     );
 
     windowManager.waitUntilReadyToShow(windowOptions, () async {
+      // 窗口此刻还是隐藏的: 在这里贴位置 / 最大化，用户看不到跳动。
+      await applySavedWindowState();
       await windowManager.show();
       await windowManager.focus();
     });
@@ -162,9 +175,9 @@ class MyApp extends HookWidget {
               await usePlayQueueStore().update(
                 playQueue: [
                   PlayQueueItem(
-                    file: FileItem(
+                    file: fileItemFromUri(
+                      file.uri,
                       name: file.name,
-                      uri: file.uri,
                       size: file.length,
                     ),
                     index: 0,

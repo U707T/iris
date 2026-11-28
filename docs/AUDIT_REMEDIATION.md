@@ -126,3 +126,18 @@
 本地验证（2026-11-29，Flutter 3.47.5 / Dart 3.13.4）：`flutter analyze --no-pub` 无问题；`flutter test --no-pub` 完整 **330 项通过**（新增 3 项）；`git diff --check` 通过。
 
 边界：滚轮灵敏度、触控板手感、系统音量与实际窗口拖拽只能在 Windows 实机确认，见 [开发验证与 CI](TESTING.md)。本轮未改安卓布局与既有手势阈值。
+
+## v2.8.6 体验审计修复（第二批）
+
+按"所有端都审一遍"的体验向审计（模块分诊 + 严重度）挑出 1 个阻断项与 3 个高收益项，本轮修完。
+
+| 审计项 | 修复方式 | 回归 |
+|---|---|---|
+| 🔴 系统选择器 / 外部 Intent 打开的音频被当成视频（黑屏、无封面，还被算进短视频与画中画） | `FileItem.type` 改为**必填**（漏传是编译错误）+ 新增 `fileItemFromUri` 从名字推断类型（URL 去掉 query / fragment）；`pickContentFile`、启动 Intent、队列 Intent 三处改用它；`https://…/radio.mp3` 这类链接也能认出音频（看不出扩展名时仍按视频）。JSON 侧保留 `video` 默认值，老队列不受影响 | [类型推断](../test/file_item_type_test.dart) |
+| 🟡 音频不续播（历史一直有写，恢复只认视频） | `use_player_progress` 去掉类型限制；结尾 5 秒内仍从头 | [续播](../test/playback_navigation_progress_test.dart) |
+| 🟡 启动时窗口先显示 1280×720 再跳到记忆位置 | 记忆尺寸进 `WindowOptions`；位置 / 最大化在 `show()` 前应用（`applySavedWindowState`，幂等）；首帧后那次改兜底。恢复 / 保存统一收进 `window_state.dart` | [窗口记忆边界](../test/window_state_test.dart) |
+| 🟡 授予「所有文件访问」后要再点一次按钮才刷新 | 新增 `refreshStoragePermissionStatus()`；`files.dart` 在回到前台时补读状态并重建，按钮回调也写回同一状态 | 需真机（系统设置往返） |
+
+本地验证（2026-11-29，Flutter 3.47.5 / Dart 3.13.4）：`dart run build_runner build` 成功；`flutter analyze --no-pub` 无问题；`flutter test --no-pub` 完整 **339 项通过**（新增 9 项）；`git diff --check` 通过。
+
+边界：系统选择器 / Intent 的实际类型、从系统设置返回后的刷新、Windows 上隐藏窗口 `setBounds` 是否被接受，都只能在真机确认。审计中记录的其余项（Windows 盘符根、网络盘枚举阻塞、封面全量列目录、90° 旋转后的窗口比例、Linux/macOS 更新入口等）本轮未改，留待后续。

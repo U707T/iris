@@ -69,7 +69,7 @@ Future<void> Function() usePlayerProgress({
   useEffect(() {
     () async {
       if (!isReady || duration == Duration.zero) return;
-      if (file == null || file.type != ContentType.video) return;
+      if (file == null) return;
 
       // history 是异步读盘的: 没读完就下结论 (认为"没有历史") 会把续播
       // 丢掉。读完时 store 的 history 会变化并再次触发本 effect。

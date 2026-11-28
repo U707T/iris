@@ -4,6 +4,7 @@ import 'package:iris/models/store/play_queue_state.dart';
 import 'package:iris/utils/refresh_play_queue.dart';
 
 FileItem _file(String name) => FileItem(
+      type: ContentType.video,
       name: name,
       uri: '/movies/$name',
       path: ['/movies', name],
@@ -128,6 +129,7 @@ void main() {
 
     test('SAF 目录 (path[0] 是 content:// 目录) 同样只去掉最后一段', () {
       final file = FileItem(
+        type: ContentType.video,
         name: 'a.mp4',
         uri: 'content://dir%2Fa.mp4',
         path: ['content://dir', 'a.mp4'],
@@ -138,7 +140,7 @@ void main() {
     test('没有目录段 (单个文件 / 在线链接) -> 空, 不回扫整个根', () {
       expect(
         folderOfPlayQueueItem(
-          FileItem(name: 'a.mp4', uri: 'https://example.com/a.mp4'),
+          FileItem(type: ContentType.video, name: 'a.mp4', uri: 'https://example.com/a.mp4'),
         ),
         isEmpty,
       );

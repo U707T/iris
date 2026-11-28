@@ -30,7 +30,12 @@ abstract class FileItem with _$FileItem {
     @Default(false) bool isDir,
     @Default(0) int size,
     DateTime? lastModified,
-    @Default(ContentType.video) ContentType type,
+    /// 媒体类型。**必须显式传**：以前默认 `video`，于是"系统选择器 / Intent
+    /// 打开的音频"被当成视频（黑屏、没有封面，还会被算进短视频与画中画）。
+    ///
+    /// JSON 侧仍保留 `video` 作为缺省值：老版本存下来的队列里可能没有这个
+    /// 字段，按视频处理与当时的显示行为一致。
+    @JsonKey(defaultValue: ContentType.video) required ContentType type,
   }) = _FileItem;
 
   factory FileItem.fromJson(Map<String, dynamic> json) =>

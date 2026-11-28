@@ -312,7 +312,8 @@ Future<void> pickContentFile() async {
     await usePlayQueueStore().update(
       playQueue: [
         PlayQueueItem(
-          file: FileItem(name: file.name, uri: file.uri, size: file.length),
+          // 类型从名字推: 系统选择器可以选音频, 不能默认按视频处理
+          file: fileItemFromUri(file.uri, name: file.name, size: file.length),
           index: 0,
         ),
       ],

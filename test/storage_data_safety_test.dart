@@ -58,6 +58,7 @@ WebDAVStorage _dav({
 
 FileItem _file(String folder, String name, {String storage = 'local'}) =>
     FileItem(
+      type: ContentType.video,
       storageId: storage,
       name: name,
       uri: '$folder/$name',
@@ -408,7 +409,7 @@ void main() {
       final a = _file('/movies', 'a.mp4');
       final deleted = _file('/movies', 'deleted.mp4');
       final outside = _file('/elsewhere', 'b.mp4');
-      final remote = FileItem(name: 'stream', uri: 'https://host/stream');
+      final remote = FileItem(type: ContentType.video, name: 'stream', uri: 'https://host/stream');
       final otherConnection = _file('/movies', 'c.mp4', storage: 'other');
       final items = [a, deleted, outside, remote, otherConnection];
       final state = PlayQueueState(
@@ -438,11 +439,13 @@ void main() {
 
   test('Windows separator and case variants retain original queue entries', () {
     final a = FileItem(
+      type: ContentType.video,
       name: 'a.mp4',
       uri: 'C:/Movies/a.mp4',
       path: const ['C:/Movies', 'a.mp4'],
     );
     final b = FileItem(
+      type: ContentType.video,
       name: 'b.mp4',
       uri: r'C:\Movies\b.mp4',
       path: const ['C:', 'Movies', 'b.mp4'],
@@ -471,6 +474,7 @@ void main() {
   test('refresh never treats missing remote ids as the local connection', () {
     final local = _file('/movies', 'a.mp4', storage: '');
     final orphan = FileItem(
+      type: ContentType.video,
       storageType: StorageType.webdav,
       name: 'remote.mp4',
       uri: 'https://nas/dav/remote.mp4',
@@ -504,6 +508,7 @@ void main() {
 
   test('WebDAV keeps URI case and deduplication scoped to its connection', () {
     FileItem remote(String id, String name) => FileItem(
+      type: ContentType.video,
       storageId: id,
       storageType: StorageType.webdav,
       name: name,
@@ -537,6 +542,7 @@ void main() {
 
   test('opening folder of deleted WebDAV does not create a local WebDAV', () {
     final file = FileItem(
+      type: ContentType.video,
       storageId: 'gone',
       storageType: StorageType.webdav,
       name: 'a',

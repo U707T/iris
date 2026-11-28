@@ -6,7 +6,11 @@
 * **PC 音量不再难调。** 滚轮在画面上直接调音量（`Ctrl` + 滚轮仍是缩放，一格约 4%，中央有指示条，400ms 合并落盘）；方向键一次 5%（`Shift` 微调 1%，手机仍是 1%）；音量面板 / 内联滑条的滚轮步进也从固定 2% 改成按位移折算。桌面窗口窄于 1200dp 时（两行布局，原来既没有内联滑条也没有硬件音量键）第二排补一个音量图标，点开就是完整滑条 —— 判定用 `isDesktop`，安卓那五个位置一个不动
 * **右键 / 中键不再被当成点击。** 手势识别器默认接受所有按键：桌面端在画面上点右键会切播放 / 暂停，右键拖动还会把无边框窗口拖走或让进度跳一下。现在单击与拖动都只认主键
 * **短视频模式在桌面上能拖窗口了。** 这个模式没有标题栏，无边框窗口之前既移不动也找不到窗口按钮 —— 顶部（返回按钮右侧）留了一条不可见的拖拽区，`Esc` / 左上角返回按钮先退出模式
-* **回归。** 新增 `pc_player_input_test`：退出按钮真的退出且不顺带切播放、点进度条是 seek、点画面仍然播放暂停、双击左侧只 seek、右键不切播放、鼠标纵向拖动仍然翻页、滚轮与 `Ctrl` + 滚轮分流、桌面两行布局有音量入口而手机没有。`flutter analyze` 无问题，完整 330 项测试通过；Windows 实机的窗口拖拽与系统音量仍需设备复核
+* **外部打开的音频不再被当成视频。** `FileItem.type` 原来默认 `video`，而系统文件选择器 / 外部 Intent / 命令行 URL 这几条路都没传类型 —— 用「打开文件」选一首 mp3 得到的是一块黑屏（渲染的是没有画面轨的视频层，封面与音频界面都不会出现），还会被算进短视频模式与画中画。现在类型改为必填（漏传是编译错误），外部来源统一从文件名推断（`fileItemFromUri`，URL 先去掉 query / fragment；链接看不出扩展名时仍按视频）；老版本队列里没有 `type` 的记录按视频处理，行为不变
+* **音频也会续播了。** 播放进度一直有写历史，恢复时却只认视频 —— 关掉「总是从头播放」之后，音乐 / 播客每次打开还是从头开始。现在音频同样按历史续播（距离结尾 5 秒内仍然从头）
+* **启动时窗口不再跳一下。** 以前先用 1280×720 居中显示、首帧后 50ms 才挪到记忆的位置与大小，每次启动都能看到一次跳动。现在记忆的尺寸直接进建窗参数，位置与最大化在 `show()` 之前贴好（隐藏窗口上先摆位），首帧后那次改成幂等兜底
+* **授予「所有文件访问」后不用再点一次。** 权限状态只在按钮回调里更新，而 Android 11+ 的授权在系统设置里完成，回到应用时没人重新读 —— 面板会一直停在"授予权限"上。现在回到前台补读一次状态并刷新列表
+* **回归。** 新增 `pc_player_input_test`：退出按钮真的退出且不顺带切播放、点进度条是 seek、点画面仍然播放暂停、双击左侧只 seek、右键不切播放、鼠标纵向拖动仍然翻页、滚轮与 `Ctrl` + 滚轮分流、桌面两行布局有音量入口而手机没有。另加 `file_item_type_test`（类型推断 + 老 JSON 默认值）、`window_state_test`，并在 `playback_navigation_progress_test` 里补了音频续播用例 —— 完整 **339 项**测试通过。`flutter analyze` 无问题；外部打开的音频、启动窗口位置与权限刷新仍需真机复核
 
 ### Changes
 
@@ -14,7 +18,11 @@
 * PC volume: wheel over the picture adjusts the volume (`Ctrl` + wheel still zooms, ~4% per notch, centre indicator, writes coalesced after 400 ms); arrow keys step 5% (1% with `Shift`, mobile stays at 1%); the volume panel / inline slider scale their wheel step by the scroll delta instead of a fixed 2%. A desktop window narrower than 1200 dp (two-row layout, previously no inline slider and no hardware keys) gains a volume icon on the second row that opens the full slider — gated on `isDesktop`, the Android five-slot row is untouched
 * Restrict the tap and drag recognizers to the primary button: right / middle clicks on the picture no longer toggle playback, and a right-drag no longer moves the borderless window or seeks
 * Short video mode gets an invisible drag strip at the top (right of the back button) so the borderless window can be moved on desktop; `Esc` / the back button still leave the mode first
-* Regressions: new `pc_player_input_test` covers the exit button, progress-bar seek, tap-to-play, double-tap seek, secondary click, mouse paging, wheel vs `Ctrl` + wheel and the desktop-only volume entry. `flutter analyze` clean, all 330 tests pass; native window dragging and the system volume still need a real Windows run
+* Infer the media type for externally opened items: `FileItem.type` is required at compile time now and `fileItemFromUri` derives it from the name (URL query / fragment stripped), so an mp3 picked through SAF or an external intent gets the audio UI instead of a black video surface; legacy queue JSON without `type` still decodes as video
+* Resume audio as well as video — history was already written for both, only the restore was video-only; the last five seconds still start over
+* Restore the remembered window size through `WindowOptions` and the position / maximised state before `show()`, so the window no longer flashes at 1280x720 first; the post-frame restore stays as an idempotent fallback, and restore / save now live in `window_state.dart`
+* Re-read the Android "all files access" status when the app returns to the foreground: granting it in system settings no longer needs a second tap before the browser refreshes
+* Regressions: new `pc_player_input_test` covers the exit button, progress-bar seek, tap-to-play, double-tap seek, secondary click, mouse paging, wheel vs `Ctrl` + wheel and the desktop-only volume entry, plus `file_item_type_test` (inference + legacy default), `window_state_test` and an audio-resume case in `playback_navigation_progress_test` — all **339** tests pass. `flutter analyze` clean; externally opened audio, window restore and the permission refresh still need a device run
 
 ## v2.8.5
 

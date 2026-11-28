@@ -7,12 +7,16 @@ import 'package:iris/utils/logger.dart';
 import 'package:iris/utils/platform.dart';
 import 'package:iris/utils/window_state.dart';
 import 'package:window_manager/window_manager.dart';
-import 'package:window_size/window_size.dart' as window_size;
 
 /// 窗口大小/位置/最大化状态记忆。
 ///
-/// 在应用启动时恢复上次保存的窗口状态, 并在窗口被移动/缩放/最大化时
-/// 延迟保存, 避免频繁写盘。
+/// 应用窗口状态分两步：
+/// 1. `main()` 在 `show()` 之前就用记忆里的尺寸建窗（见 [applySavedWindowState]），
+///    所以启动时不会先闪一下 1280x720 再跳过去；
+/// 2. 这里在首帧后兜底再应用一次（隐藏窗口上 `setBounds` 可能被平台忽略），
+///    并在窗口被移动 / 缩放 / 最大化时延迟保存，避免频繁写盘。
+///
+/// 恢复逻辑与保存逻辑都在 `utils/window_state.dart`，两处不会各算一套。
 void useRememberWindow() {
   final context = useContext();
 
@@ -37,19 +41,6 @@ void useRememberWindow() {
         Timer(const Duration(milliseconds: 600), saveWindowState);
   }
 
-  Future<bool> isVisibleOnScreen(Rect rect) async {
-    try {
-      final screens = await window_size.getScreenList();
-      if (screens.isEmpty) return true;
-      return screens.any((screen) {
-        final intersect = screen.visibleFrame.intersect(rect);
-        return intersect.width > 100 && intersect.height > 100;
-      });
-    } catch (_) {
-      return true;
-    }
-  }
-
   useEffect(() {
     if (!isDesktop) return null;
 
@@ -72,21 +63,8 @@ void useRememberWindow() {
         return;
       }
 
-      final bounds = appStore.state.windowBounds;
-
       try {
-        if (bounds != null && bounds.length == 4) {
-          final rect =
-              Rect.fromLTWH(bounds[0], bounds[1], bounds[2], bounds[3]);
-          if (await isVisibleOnScreen(rect)) {
-            await windowManager.setBounds(rect);
-          }
-        }
-        if (appStore.state.windowMaximized) {
-          await windowManager.maximize();
-        }
-      } catch (e) {
-        logger('Error restoring window state: $e');
+        await applySavedWindowState();
       } finally {
         isRestoring.value = false;
       }
@@ -95,7 +73,7 @@ void useRememberWindow() {
     listener.onChange = scheduleSave;
     windowManager.addListener(listener);
 
-    // 等首帧布局完成后再恢复窗口状态
+    // 等首帧布局完成后再兜底应用一次（main 已经在 show 之前试过了）
     WidgetsBinding.instance.addPostFrameCallback((_) {
       Future.delayed(const Duration(milliseconds: 50), restore);
     });

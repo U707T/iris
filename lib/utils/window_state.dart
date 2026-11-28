@@ -1,8 +1,77 @@
+import 'dart:ui';
+
 import 'package:iris/store/use_app_store.dart';
 import 'package:iris/store/use_player_ui_store.dart';
 import 'package:iris/utils/logger.dart';
 import 'package:iris/utils/platform.dart';
 import 'package:window_manager/window_manager.dart';
+import 'package:window_size/window_size.dart' as window_size;
+
+/// 记忆里的窗口位置 / 大小（未开启记忆或数据不完整时返回 null）。
+Rect? windowBoundsFromState(List<double>? bounds) {
+  if (bounds == null || bounds.length != 4) return null;
+  return Rect.fromLTWH(bounds[0], bounds[1], bounds[2], bounds[3]);
+}
+
+/// 这块矩形是否还落在某块屏幕的可见区域里。
+///
+/// 外接屏被拔掉 / 分辨率变了之后直接 `setBounds` 会把窗口放到屏幕外，
+/// 用户只会看到"应用启动了但找不到窗口"。
+Future<bool> isVisibleOnScreen(Rect rect) async {
+  try {
+    final screens = await window_size.getScreenList();
+    if (screens.isEmpty) return true;
+    return screens.any((screen) {
+      final intersect = screen.visibleFrame.intersect(rect);
+      return intersect.width > 100 && intersect.height > 100;
+    });
+  } catch (_) {
+    return true;
+  }
+}
+
+bool _restoredBounds = false;
+bool _restoredMaximize = false;
+
+/// 把记忆里的窗口状态应用到当前窗口。**幂等**：
+///
+/// - `main()` 在 `show()` 之前先调一次（窗口还没显示，不会看到跳动）；
+/// - `useRememberWindow` 首帧后再调一次兜底（隐藏时 `setBounds` 被平台忽略时
+///   还能补上）。已经成功应用过的步骤直接跳过，所以不会出现"先跳一下再跳回来"。
+///
+/// 全屏 / 画中画的临时形态不写进记忆，见 [saveCurrentWindowState]。
+Future<void> applySavedWindowState() async {
+  if (!isDesktop) return;
+
+  final appStore = useAppStore();
+  if (!appStore.state.rememberWindowSize) {
+    _restoredBounds = true;
+    _restoredMaximize = true;
+    return;
+  }
+
+  if (!_restoredBounds) {
+    final rect = windowBoundsFromState(appStore.state.windowBounds);
+    try {
+      if (rect != null && await isVisibleOnScreen(rect)) {
+        await windowManager.setBounds(rect);
+      }
+      _restoredBounds = true;
+    } catch (e) {
+      // 保持 false: 交给 useRememberWindow 的首帧兜底再试一次
+      logger('Error restoring window bounds: $e');
+    }
+  }
+
+  if (!_restoredMaximize) {
+    try {
+      if (appStore.state.windowMaximized) await windowManager.maximize();
+      _restoredMaximize = true;
+    } catch (e) {
+      logger('Error restoring maximized window: $e');
+    }
+  }
+}
 
 /// 立即保存当前窗口位置 / 大小 / 最大化状态。
 ///

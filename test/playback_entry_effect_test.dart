@@ -22,7 +22,7 @@ void main() {
           builder: (_) {
             useListenable(session);
             usePlaybackEntryEffect(
-              file: const FileItem(name: 'same.mp4', uri: '/same.mp4'),
+              file: const FileItem(type: ContentType.video, name: 'same.mp4', uri: '/same.mp4'),
               entryIndex: index,
               load: () => unawaited(
                 session.load(
@@ -64,7 +64,7 @@ void main() {
   testWidgets(
     'equal FileItems in different queue entries reload, stop and unmount invalidate',
     (tester) async {
-      const file = FileItem(name: 'same.mp4', uri: '/same.mp4');
+      const file = FileItem(type: ContentType.video, name: 'same.mp4', uri: '/same.mp4');
       var loads = 0;
       var stops = 0;
       var invalidations = 0;

@@ -87,7 +87,7 @@ void main() {
                 key: ValueKey(mode),
                 builder: (_) {
                   usePictureInPicture(
-                    file: const FileItem(name: 'a', uri: '/a.mp4'),
+                    file: const FileItem(type: ContentType.video, name: 'a', uri: '/a.mp4'),
                     hasOverlay: false,
                   );
                   return const SizedBox.shrink();
