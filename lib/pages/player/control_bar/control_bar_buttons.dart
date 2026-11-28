@@ -334,8 +334,8 @@ class RateButton extends HookWidget {
 
 /// 桌面单行的内联音量滑条。
 ///
-/// 只在 ≥1200 的单行布局里出现（两行布局的音量在「更多 → 音量」里），
-/// 所以这里没有「窄窗口弹面板」那条分支 —— 留着也永远走不到。
+/// 只在 ≥1200 的单行布局里出现；窄桌面走两行布局，那里没有放滑条的地方，
+/// 由 [VolumeButton] 打开同一个面板。
 class VolumeWidget extends HookWidget {
   const VolumeWidget({
     super.key,
@@ -358,6 +358,51 @@ class VolumeWidget extends HookWidget {
         color: color,
         overlayColor: overlayColor,
       ),
+    );
+  }
+}
+
+/// 桌面两行布局的音量入口。
+///
+/// 手机的两行布局里音量让位给了工具按钮 —— 触屏有右侧上下滑，也有系统
+/// 音量键。PC 两者都没有：窗口窄于 1200dp 时既不显示内联滑条，也没有
+/// 硬件音量键，音量就被埋进了「更多 → 音量」两层里。这里补一个图标，
+/// 点开就是完整滑条。**只出现在桌面**，安卓那五个位置一个不动。
+class VolumeButton extends HookWidget {
+  const VolumeButton({
+    super.key,
+    required this.showControl,
+    required this.showControlForHover,
+    this.color,
+    this.overlayColor,
+  });
+
+  final void Function() showControl;
+  final Future<void> Function(Future<void> callback) showControlForHover;
+  final Color? color;
+  final WidgetStateProperty<Color?>? overlayColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = getLocalizations(context);
+    final volume = useAppStore().select(context, (state) => state.volume);
+    final isMuted = useAppStore().select(context, (state) => state.isMuted);
+
+    return IconButton(
+      tooltip: '${t.volume} ( ${isMuted ? t.mute : '$volume'} )',
+      icon: Icon(
+        isMuted || volume == 0
+            ? Icons.volume_off_rounded
+            : volume < 50
+            ? Icons.volume_down_rounded
+            : Icons.volume_up_rounded,
+        size: 20,
+        color: color,
+      ),
+      onPressed: () => showControlForHover(
+        showVolumeDialog(context, showControl),
+      ),
+      style: ButtonStyle(overlayColor: overlayColor),
     );
   }
 }

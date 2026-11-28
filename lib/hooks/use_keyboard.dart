@@ -17,6 +17,7 @@ import 'package:iris/utils/platform.dart';
 import 'package:iris/utils/short_video.dart';
 import 'package:iris/utils/take_screenshot.dart';
 import 'package:iris/utils/toggle_shuffle.dart';
+import 'package:iris/utils/volume_steps.dart';
 import 'package:iris/widgets/dialogs/show_shortcuts_dialog.dart';
 import 'package:iris/widgets/bottom_sheets/show_open_link_bottom_sheet.dart';
 import 'package:iris/widgets/dialogs/show_open_link_dialog.dart';
@@ -270,6 +271,13 @@ KeyboardEvent useKeyboard({
     if (event.runtimeType == KeyDownEvent ||
         event.runtimeType == KeyRepeatEvent) {
       final appState = useAppStore().state;
+      // 桌面端没有"按住音量键"那种连续手势: 方向键一次 5%（Shift 微调 1%），
+      // 否则从 0 到 100 要按一百下。手机保持 1%。
+      final int volumeStep = isDesktop
+          ? (HardwareKeyboard.instance.isShiftPressed
+                ? kFineVolumeKeyStep
+                : kDesktopVolumeKeyStep)
+          : kDefaultVolumeKeyStep;
       switch (event.logicalKey) {
         // 快退
         case LogicalKeyboardKey.arrowLeft:
@@ -306,7 +314,7 @@ KeyboardEvent useKeyboard({
             // 连按 (KeyRepeat) 只在内存里变化, 松开时统一落盘 (见下方 KeyUp),
             // 避免按住方向键时每几十毫秒写一次安全存储
             await useAppStore().updateVolume(
-              useAppStore().state.volume + 1,
+              useAppStore().state.volume + volumeStep,
               persist: event.runtimeType == KeyDownEvent,
             );
           }
@@ -318,7 +326,7 @@ KeyboardEvent useKeyboard({
           } else {
             showControl();
             await useAppStore().updateVolume(
-              useAppStore().state.volume - 1,
+              useAppStore().state.volume - volumeStep,
               persist: event.runtimeType == KeyDownEvent,
             );
           }

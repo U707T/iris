@@ -1,3 +1,21 @@
+## v2.8.6
+
+### 更新日志
+
+* **短视频模式的按钮真的能点了（PC 上"退不出去"的根因）。** 退出按钮、右侧播放 / 截图 / 音量按钮、进度条都挂在外层手势层的**里面**，而手势层的单击识别器在抬手时抢先接受了竞技场 —— 按钮的识别器还没拿到裁决就被判负，点哪儿都变成"播放 / 暂停"。安卓有系统返回键兜底，所以只有 PC 表现为"短视频模式退不出去"。现在识别器按 Flutter 的约定等竞技场结算，命中更深的控件优先；短视频的按钮 / 进度条 / 失败重试卡片也挪到手势层外面（和主窗口一样是同级覆盖层），点画面本身仍然切播放，双击快进、拖动翻页都不变
+* **PC 音量不再难调。** 滚轮在画面上直接调音量（`Ctrl` + 滚轮仍是缩放，一格约 4%，中央有指示条，400ms 合并落盘）；方向键一次 5%（`Shift` 微调 1%，手机仍是 1%）；音量面板 / 内联滑条的滚轮步进也从固定 2% 改成按位移折算。桌面窗口窄于 1200dp 时（两行布局，原来既没有内联滑条也没有硬件音量键）第二排补一个音量图标，点开就是完整滑条 —— 判定用 `isDesktop`，安卓那五个位置一个不动
+* **右键 / 中键不再被当成点击。** 手势识别器默认接受所有按键：桌面端在画面上点右键会切播放 / 暂停，右键拖动还会把无边框窗口拖走或让进度跳一下。现在单击与拖动都只认主键
+* **短视频模式在桌面上能拖窗口了。** 这个模式没有标题栏，无边框窗口之前既移不动也找不到窗口按钮 —— 顶部（返回按钮右侧）留了一条不可见的拖拽区，`Esc` / 左上角返回按钮先退出模式
+* **回归。** 新增 `pc_player_input_test`：退出按钮真的退出且不顺带切播放、点进度条是 seek、点画面仍然播放暂停、双击左侧只 seek、右键不切播放、鼠标纵向拖动仍然翻页、滚轮与 `Ctrl` + 滚轮分流、桌面两行布局有音量入口而手机没有。`flutter analyze` 无问题，完整 330 项测试通过；Windows 实机的窗口拖拽与系统音量仍需设备复核
+
+### Changes
+
+* Make `PlayerTapGestureRecognizer` stop accepting the arena on pointer up and let the arena sweep decide, so deeper widgets (buttons, progress bar, retry card) win the tap; order it first among the gesture layer's own recognizers so a tap on the picture still beats drag / long press. Move the short-video buttons, progress bar and error card out of the gesture layer (siblings above it, like the main window). Tapping the picture still toggles playback, double-tap seeks and vertical drags page
+* PC volume: wheel over the picture adjusts the volume (`Ctrl` + wheel still zooms, ~4% per notch, centre indicator, writes coalesced after 400 ms); arrow keys step 5% (1% with `Shift`, mobile stays at 1%); the volume panel / inline slider scale their wheel step by the scroll delta instead of a fixed 2%. A desktop window narrower than 1200 dp (two-row layout, previously no inline slider and no hardware keys) gains a volume icon on the second row that opens the full slider — gated on `isDesktop`, the Android five-slot row is untouched
+* Restrict the tap and drag recognizers to the primary button: right / middle clicks on the picture no longer toggle playback, and a right-drag no longer moves the borderless window or seeks
+* Short video mode gets an invisible drag strip at the top (right of the back button) so the borderless window can be moved on desktop; `Esc` / the back button still leave the mode first
+* Regressions: new `pc_player_input_test` covers the exit button, progress-bar seek, tap-to-play, double-tap seek, secondary click, mouse paging, wheel vs `Ctrl` + wheel and the desktop-only volume entry. `flutter analyze` clean, all 330 tests pass; native window dragging and the system volume still need a real Windows run
+
 ## v2.8.5
 
 ### 更新日志

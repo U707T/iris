@@ -50,9 +50,22 @@ class PlayerDragDelegate {
 ///
 /// 注意：Flutter 的位置都是逻辑像素，1 逻辑像素 == 1 dp，位移可直接当 dp 用。
 class PlayerDragGestureRecognizer extends OneSequenceGestureRecognizer {
-  PlayerDragGestureRecognizer({required this.delegate, super.debugOwner});
+  PlayerDragGestureRecognizer({
+    required this.delegate,
+    super.debugOwner,
+    super.supportedDevices,
+    bool Function(int buttons)? allowedButtonsFilter,
+  }) : super(
+         allowedButtonsFilter: allowedButtonsFilter ?? _primaryButtonOnly,
+       );
 
   final PlayerDragDelegate delegate;
+
+  /// 只认主键。
+  ///
+  /// 桌面端右键 / 中键拖动原本也会走 `onWindowDrag`（`startDragging()`）
+  /// 或横滑 seek：松手时窗口被拖走 / 进度莫名跳一下。拖动只该由左键发起。
+  static bool _primaryButtonOnly(int buttons) => buttons == kPrimaryButton;
 
   int? _pointer;
   PointerDeviceKind _kind = PointerDeviceKind.touch;

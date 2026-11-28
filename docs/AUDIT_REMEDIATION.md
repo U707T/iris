@@ -102,3 +102,27 @@
 边界：媒体库复用控制器的首帧 Future 只在控制器生命周期内完成一次；本次遮罩处理明确的装载中窗口，不把装载完成等同于该媒体新帧已提交到 GPU。原生纹理呈现、弱网下的黑底等待与实际滑动帧时仍需 Android/Windows 设备验证，不能由 widget 测试宣称零闪帧或帧率提升。
 
 2026-11-21，优化实现阶段定向回归 25 项及完整 324 项通过。发布前独立复核补强了过半后按住/松开与隐式焦点翻页，最终 `flutter analyze --no-pub` 无问题，`flutter test --no-pub --reporter expanded` 完整 327 项全部通过；锁定依赖解析、代码生成、Python 3 项和 PowerShell 更新器事务回归通过。`git diff --check` 通过，无未解决的审计阻断项。Android/Windows 正式构建交由本版 CI，真实设备帧时未测量。
+
+## v2.8.6 PC 输入与音量修复
+
+起点是两条实机反馈：「PC 端音量不好控制」「PC 上短视频模式无法退出」。本轮先复现再改，**安卓布局不改**，所有新入口都以 `isDesktop` 判定。
+
+已复现（`flutter_test` 组件级，修复前失败）：
+
+- 短视频模式里点左上返回按钮不退出，`isShortVideoMode` 仍为真，且播放器收到一次 `play()` —— 点击被外层手势层当成「点画面」。
+- 点短视频底部进度条不 seek，同样只触发一次播放 / 暂停。
+- 桌面端右键点画面等于左键：切播放 / 暂停；右键拖动还会走 `startDragging()`。
+
+根因：`PlayerTapGestureRecognizer` 在抬起事件里自行 `resolve(accepted)`，抢在竞技场结算（`sweep`）之前拿走胜利。同一指针上更深层的按钮 / 进度条识别器只在 sweep 时才被裁决，必然输。安卓有系统返回键兜底，所以只有 PC 表现为「退不出去」。
+
+| 修复 | 说明 | 回归 |
+|---|---|---|
+| 识别器改走竞技场结算 | 不再抢跑；`acceptGesture` 收抬起位置后再发单击。手势表把单击排第一位，保证「点的就是画面」时赢过同层拖动 / 长按 | [PC 输入](../test/pc_player_input_test.dart)、[单击识别器](../test/player_tap_recognizer_test.dart)、[真实手势](../test/player_gesture_test.dart) |
+| 短视频覆盖层移出手势层 | 返回按钮 / 右侧操作 / 进度条 / 失败卡片改成手势层的**同级且在上**，与主窗口同构；点画面、双击快进、纵向翻页的手感不变 | [PC 输入](../test/pc_player_input_test.dart) |
+| 只认主键 | 单击与拖动识别器默认 `allowedButtonsFilter` 改为 `buttons == kPrimaryButton`，右键 / 中键不再切播放、不再拖窗口 | [PC 输入](../test/pc_player_input_test.dart) |
+| PC 音量 | 画面滚轮 = 音量（`Ctrl` + 滚轮仍是缩放，`VolumeWheelStepper` 按累计位移折算，单次上限 10，指示条 + 400ms 合并落盘）；方向键桌面 5% / `Shift` 1% / 手机仍 1%；音量面板与内联滑条共用同一累加器；两行布局在桌面补一个音量图标（`isDesktop` 才出现） | [PC 输入](../test/pc_player_input_test.dart) |
+| 短视频窗口拖拽 | 桌面端顶部（返回按钮右侧）加不可见拖拽条，无边框窗口不再移不动 | 需实机 |
+
+本地验证（2026-11-29，Flutter 3.47.5 / Dart 3.13.4）：`flutter analyze --no-pub` 无问题；`flutter test --no-pub` 完整 **330 项通过**（新增 3 项）；`git diff --check` 通过。
+
+边界：滚轮灵敏度、触控板手感、系统音量与实际窗口拖拽只能在 Windows 实机确认，见 [开发验证与 CI](TESTING.md)。本轮未改安卓布局与既有手势阈值。

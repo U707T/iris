@@ -32,7 +32,7 @@ IRIS is a lightweight video player built with Flutter. This repository is an enh
 
 - **Picture-in-picture**: one switch under Settings → Play. On Android, leaving the app while a video plays enters the system PiP window (smoothly handed over by the system on Android 12+, entered at the same moment on older releases); it can also be entered from **More → Picture-in-picture**. Desktop has no system PiP protocol, so the window shrinks to an always-on-top mini window anchored to the bottom-right, restored with `Esc` or the button in its corner. Only tap-to-play/pause survives inside it — a 240 dp picture has no room for a control bar
 - **Short video mode**: enter it from **More → Short video mode**; a preloaded player pool makes vertical swiping seamless; the progress bar can be tapped / dragged; double-tapping the left / right side seeks with a brief "±Ns" pill; long-press speed-up shows a breathing light effect; hold the volume button and slide to adjust the device volume (hover + wheel to fine-tune on desktop)
-- **Five slots on each row, high-frequency actions only**: transport (shuffle / previous / play / next / repeat) on top, fit / storage / queue / short video / more below. Audio track, refresh playlist, orientation and rate moved into **More** — a bottom sheet on phones, a two-level menu on desktop. Volume gave up its slot (right-edge swipe and hardware keys cover touch; the full slider is under **More → Volume**). Stop and the zoom magnifier are gone (`Ctrl + C` still stops, zoom lives on pinch and `Ctrl` + wheel with a precise panel under **More → Zoom**); refresh rescans the current folder and edits the queue without touching what is playing, and manual zoom snaps back to the original size near 100%
+- **Five slots on each row, high-frequency actions only**: transport (shuffle / previous / play / next / repeat) on top, fit / storage / queue / short video / more below. Audio track, refresh playlist, orientation and rate moved into **More** — a bottom sheet on phones, a two-level menu on desktop. Volume gave up its slot (right-edge swipe and hardware keys cover touch; the full slider is under **More → Volume** — a desktop window narrower than 1200 dp gains a volume icon on that row, since a PC has neither an inline slider nor hardware volume keys). Stop and the zoom magnifier are gone (`Ctrl + C` still stops, zoom lives on pinch and `Ctrl` + wheel with a precise panel under **More → Zoom**); refresh rescans the current folder and edits the queue without touching what is playing, and manual zoom snaps back to the original size near 100%
 - **Screen orientation lives under More**: device / landscape / portrait, no longer occupying a control-bar slot (it used to sit four levels deep under Settings → Play) — useful in system floating windows and split screen
 - **More reliable playback start**: videos open paused and wait for the first frame before playing, so sound and picture appear together instead of starting with a black screen; preloaded neighbours decode their first frame too
 - **Shuffle rework**: switching shuffle on reshuffles the queue (the current video stays first), and the queue is reshuffled on launch while shuffle is on; switching it off restores the original file order
@@ -60,8 +60,8 @@ IRIS is a lightweight video player built with Flutter. This repository is an enh
 | `Space`              | Play / Pause / Select file                         |
 | `Arrow Left`         | Fast backward                    |
 | `Arrow Right`        | Fast forward                    |
-| `Arrow Up`           | Volume up                                          |
-| `Arrow Down`         | Volume down                                        |
+| `Arrow Up`           | Volume up (5% on desktop, `Shift` for 1% fine steps) |
+| `Arrow Down`         | Volume down (same steps)                           |
 | `Ctrl + Arrow Left`  | Previous                                           |
 | `Ctrl + Arrow Right` | Next                                               |
 | `Ctrl + X`           | Shuffle                                            |
@@ -102,6 +102,7 @@ IRIS is a lightweight video player built with Flutter. This repository is an enh
 | Long press                        | Speed up playback (speed is configurable in settings) |
 | Pinch with two fingers            | Smoothly zoom the video       |
 | `Ctrl` + scroll wheel             | Smoothly zoom the video (desktop) |
+| Scroll wheel                      | Adjust the volume (desktop, about 4% per notch; `Ctrl` + wheel still zooms) |
 
 ### Short Video Mode
 
@@ -120,6 +121,7 @@ Enter from **More → Short video mode**; press `Esc` / back to exit.
 | Hold the volume button and slide      | Adjust device volume (same as the hardware keys)     |
 | Desktop: wheel / `↑` `↓`             | Previous / next video                                |
 | Desktop: wheel over the volume button | Fine-tune the device volume                          |
+| Desktop: drag the empty top strip     | Move the window (short video mode has no title bar)  |
 
 ## Troubleshooting
 

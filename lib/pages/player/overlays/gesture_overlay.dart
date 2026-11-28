@@ -10,6 +10,7 @@ import 'package:iris/pages/player/gesture/player_levels.dart';
 import 'package:iris/store/use_app_store.dart';
 import 'package:iris/store/use_player_ui_store.dart';
 import 'package:iris/utils/platform.dart';
+import 'package:iris/utils/volume_steps.dart';
 import 'package:iris/widgets/speed_boost_effect.dart';
 import 'package:provider/provider.dart';
 import 'package:window_manager/window_manager.dart';
@@ -89,6 +90,55 @@ class GestureOverlay extends HookWidget {
       return () => zoomHideTimer.value?.cancel();
     }, []);
 
+    // ------------------------------------------------------------------ 音量
+    //
+    // 桌面端滚轮 = 音量（向上滚调大）。手机不接管：那边滚轮不存在，
+    // 而且触屏本来就有画面右侧上下滑。
+    //
+    // 与音量滑条 / 弹层同一套落盘规则：滚轮只改内存，停手 400ms 合并写一次，
+    // 每格都写整份加密状态会把存储写爆；指示器停 700ms 自动收起。
+    final appVolumeHint = useState<int?>(null);
+    final appVolumeHideTimer = useRef<Timer?>(null);
+    final appVolumeSaveTimer = useRef<Timer?>(null);
+    final appVolumeStepper = useMemoized(() => VolumeWheelStepper(), []);
+    useEffect(() {
+      return () {
+        appVolumeHideTimer.value?.cancel();
+        final savePending = appVolumeSaveTimer.value?.isActive ?? false;
+        appVolumeSaveTimer.value?.cancel();
+        if (savePending) {
+          unawaited(
+            useAppStore().updateVolume(useAppStore().state.volume),
+          );
+        }
+      };
+    }, const []);
+
+    void scrollVolume(double dy) {
+      // 累计到一格才动音量：触控板 / 精密滚轮一次只有几像素的事件不会
+      // 被当成一格，静音也不该被"滚了一点点"取消
+      final step = appVolumeStepper.stepFor(dy);
+      if (step == 0) return;
+
+      final appStore = useAppStore();
+      if (appStore.state.isMuted) {
+        // 静音时滚轮一步到位：取消静音并同时改音量，否则"滚了没声"
+        unawaited(appStore.updateMute(false, persist: false));
+      }
+      final next = (appStore.state.volume + step).clamp(0, 100);
+      unawaited(appStore.updateVolume(next, persist: false));
+
+      appVolumeHint.value = next;
+      appVolumeHideTimer.value?.cancel();
+      appVolumeHideTimer.value = Timer(const Duration(milliseconds: 700), () {
+        appVolumeHint.value = null;
+      });
+      appVolumeSaveTimer.value?.cancel();
+      appVolumeSaveTimer.value = Timer(const Duration(milliseconds: 400), () {
+        unawaited(useAppStore().updateVolume(useAppStore().state.volume));
+      });
+    }
+
     void showZoomIndicator(bool visible) {
       zoomHideTimer.value?.cancel();
       if (visible) {
@@ -116,6 +166,8 @@ class GestureOverlay extends HookWidget {
       },
       // 桌面端在画面上拖动 = 拖窗口（沿用旧行为，否则无边框窗口没法移动）
       onWindowDrag: isDesktop ? () => windowManager.startDragging() : null,
+      // 桌面端滚轮 = 音量（Ctrl + 滚轮仍然是缩放，见 PlayerGestureLayer）
+      onVolumeWheel: isDesktop ? scrollVolume : null,
       onTap: () {
         if (usePlayerUiStore().state.isShowControl) {
           hideControl();
@@ -217,6 +269,23 @@ class GestureOverlay extends HookWidget {
                       ),
               ),
             ),
+
+            // 桌面端滚轮调音量 (应用音量, 与控制栏滑条同一个值)
+            if (appVolumeHint.value != null)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Center(
+                    child: _LevelChip(
+                      icon: appVolumeHint.value == 0
+                          ? Icons.volume_mute_rounded
+                          : appVolumeHint.value! < 50
+                              ? Icons.volume_down_rounded
+                              : Icons.volume_up_rounded,
+                      child: _LevelBar(value: appVolumeHint.value! / 100),
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       ),

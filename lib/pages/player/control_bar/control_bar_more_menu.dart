@@ -231,8 +231,8 @@ class MoreMenuButton extends HookWidget {
               ),
             ),
           ),
-          // 两行布局里音量不再占控制栏，改从这里进。
-          // 桌面单行仍在进度条左边保留滑条，所以那边不重复给入口。
+          // 两行布局里音量不再占控制栏（手机）；桌面另有栏上的图标入口，
+          // 这里保留一份，键盘 / 右键打开「更多」时同样够得到。
           if (width < 1200)
             _MoreAction(
               icon: isMuted || volume == 0

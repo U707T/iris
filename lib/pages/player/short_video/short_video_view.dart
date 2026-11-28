@@ -13,10 +13,13 @@ import 'package:iris/pages/player/short_video/short_video_wheel.dart';
 import 'package:iris/pages/player/overlays/playback_error_overlay.dart';
 import 'package:iris/store/use_app_store.dart';
 import 'package:iris/store/use_play_queue_store.dart';
+import 'package:iris/store/use_player_ui_store.dart';
 import 'package:iris/utils/get_localizations.dart';
+import 'package:iris/utils/platform.dart';
 import 'package:iris/utils/short_video.dart';
 import 'package:iris/widgets/speed_boost_effect.dart';
 import 'package:provider/provider.dart';
+import 'package:window_manager/window_manager.dart';
 
 /// 短视频模式 (类抖音的竖向信息流界面):
 /// 一屏一条视频, 上滑下一条 / 下滑上一条, 单条循环播放。
@@ -48,6 +51,10 @@ class ShortVideoView extends HookWidget {
     final currentIndex = usePlayQueueStore().select(
       context,
       (state) => state.currentIndex,
+    );
+    final isFullScreen = usePlayerUiStore().select(
+      context,
+      (state) => state.isFullScreen,
     );
 
     // 短视频流 = 播放队列中的视频条目 (跳过音频)
@@ -178,120 +185,149 @@ class ShortVideoView extends HookWidget {
       child: Listener(
         // 覆盖层 (底部信息 / 按钮) 挡住页面级滚轮时, 由此处兜底
         onPointerSignal: wheel.register,
-        child: PlayerGestureLayer(
-          readPlayer: () => context.read<MediaPlayer>(),
-          seekStepSeconds: () => useAppStore().state.seekStepSeconds,
-          // 纵向留给 PageView 翻页；横滑 = 进度（与主窗口同一套阈值）
-          allowVertical: false,
-          // 短视频的单击是「播放 / 暂停」, 有副作用: 推迟到双击窗口结束,
-          // 否则双击中间 1/3 会先暂停再播放 (能听见一次多余的停顿)
-          deferSingleTap: () => true,
-          onTap: () => toggleShortVideoPlay(context),
-          // 双击中间 1/3 = 播放暂停（与主窗口一致）
-          onDoubleTapMiddle: () => toggleShortVideoPlay(context),
-          onLongPressStart: onLongPressStart,
-          onLongPressEnd: onLongPressEnd,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              ShortVideoPager(
-                currentIndex: currentFeedIndex,
-                itemCount: items.length,
-                itemBuilder: buildPage,
-                onPageSettled: commitPage,
-              ),
-              // 加载指示
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 200),
-                    child: isInitializing
-                        ? const Center(
-                            child: CircularProgressIndicator(
-                              key: ValueKey('loading'),
-                            ),
-                          )
-                        : const SizedBox.shrink(key: ValueKey('loaded')),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            // 手势 / 翻页层只包住**画面本身**。
+            //
+            // 按钮、进度条、错误卡片一律放在它外面（同级、在它上面）：
+            // 放进去的话，它们的点击会先被这一层的单击识别器拿走 —— 竞技场里
+            // 「点退出」变成「播放 / 暂停」，短视频模式就退不出去了。
+            PlayerGestureLayer(
+              readPlayer: () => context.read<MediaPlayer>(),
+              seekStepSeconds: () => useAppStore().state.seekStepSeconds,
+              // 纵向留给 PageView 翻页；横滑 = 进度（与主窗口同一套阈值）
+              allowVertical: false,
+              // 短视频的单击是「播放 / 暂停」, 有副作用: 推迟到双击窗口结束,
+              // 否则双击中间 1/3 会先暂停再播放 (能听见一次多余的停顿)
+              deferSingleTap: () => true,
+              onTap: () => toggleShortVideoPlay(context),
+              // 双击中间 1/3 = 播放暂停（与主窗口一致）
+              onDoubleTapMiddle: () => toggleShortVideoPlay(context),
+              onLongPressStart: onLongPressStart,
+              onLongPressEnd: onLongPressEnd,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ShortVideoPager(
+                    currentIndex: currentFeedIndex,
+                    itemCount: items.length,
+                    itemBuilder: buildPage,
+                    onPageSettled: commitPage,
                   ),
-                ),
-              ),
-              // 长按倍速动效 (与主播放界面共用)
-              SpeedBoostEffect(visible: isLongPress.value),
-              // 播放失败提示: 点重试 = 让当前槽位重新 open
-              if (playbackError != null && currentFeedIndex >= 0)
-                Positioned.fill(
-                  child: PlaybackErrorOverlay(
-                    fileName: items[currentFeedIndex].file.name,
-                    onRetry: () => context.read<MediaPlayer>().play(),
-                  ),
-                ),
-              // 底部信息与进度条
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: ShortVideoFeedFooter(
-                  items: items,
-                  currentFeedIndex: currentFeedIndex,
-                  scrubPreview: seekHub.preview,
-                  progressBar: ShortVideoFeedProgressBar(
-                    scrubPreview: seekHub.preview,
-                    onScrubStart: (target) {
-                      // 进度条是「绝对定位」拖动：基准 = 按下处指向的目标，
-                      // 起点取实时播放位置，再立即跳到按下点。
-                      scrub.start(context.read<MediaPlayer>().position);
-                      scrub.seekTo(target);
-                    },
-                    onScrubSeek: scrub.seekTo,
-                    onScrubEnd: scrub.end,
-                    // 点进度条跳转也走同一套会话（暂停 -> 落定 -> 续播），
-                    // 与主窗口 Slider 的点击行为一致；旧实现是直接 seek，
-                    // 播放中会「跳一下继续播」，两个模式手感不同。
-                    onTapSeek: (target) {
-                      scrub.start(context.read<MediaPlayer>().position);
-                      scrub.seekTo(target);
-                      scrub.end();
-                    },
-                  ),
-                ),
-              ),
-              // 退出按钮 (让出刘海 / 状态栏安全区)
-              Positioned(
-                left: 8,
-                top: 8 + MediaQuery.viewPaddingOf(context).top,
-                child: ShortVideoFeedIconButton(
-                  icon: Icons.arrow_back_rounded,
-                  tooltip: t.exit_short_video_mode,
-                  onPressed: exitShortVideoMode,
-                ),
-              ),
-              // 右侧操作
-              Positioned(
-                right: 10,
-                bottom: 110,
-                child: ShortVideoFeedActions(volume: volume),
-              ),
-              // 音量调节指示 (长按音量按钮上下滑动时显示)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: ValueListenableBuilder<double?>(
-                    valueListenable: volume.preview,
-                    builder: (context, preview, _) => AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 150),
-                      child: preview == null
-                          ? const SizedBox.shrink(
-                              key: ValueKey('no-volume-hint'),
-                            )
-                          : Center(
-                              key: const ValueKey('volume-hint'),
-                              child: ShortVideoVolumeIndicator(volume: preview),
-                            ),
+                  // 加载指示
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 200),
+                        child: isInitializing
+                            ? const Center(
+                                child: CircularProgressIndicator(
+                                  key: ValueKey('loading'),
+                                ),
+                              )
+                            : const SizedBox.shrink(key: ValueKey('loaded')),
+                      ),
                     ),
                   ),
+                  // 长按倍速动效 (与主播放界面共用)
+                  SpeedBoostEffect(visible: isLongPress.value),
+                ],
+              ),
+            ),
+            // 播放失败提示: 点重试 = 让当前槽位重新 open
+            if (playbackError != null && currentFeedIndex >= 0)
+              Positioned.fill(
+                child: PlaybackErrorOverlay(
+                  fileName: items[currentFeedIndex].file.name,
+                  onRetry: () => context.read<MediaPlayer>().play(),
                 ),
               ),
-            ],
-          ),
+            // 桌面端: 顶部拖拽条。
+            // 短视频模式没有标题栏（也就没有窗口按钮和拖拽区），无边框窗口
+            // 在这里连移动都做不到 —— 留一条不可见的标题栏高度给鼠标。
+            // 窗口按钮仍然交给系统（Alt+F4 / 任务栏），或者先 Esc 退出模式。
+            if (isDesktop && !isFullScreen)
+              Positioned(
+                top: 0,
+                left: 56,
+                right: 8,
+                height: 36,
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.move,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onPanStart: (_) => windowManager.startDragging(),
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+              ),
+            // 底部信息与进度条
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: ShortVideoFeedFooter(
+                items: items,
+                currentFeedIndex: currentFeedIndex,
+                scrubPreview: seekHub.preview,
+                progressBar: ShortVideoFeedProgressBar(
+                  scrubPreview: seekHub.preview,
+                  onScrubStart: (target) {
+                    // 进度条是「绝对定位」拖动：基准 = 按下处指向的目标，
+                    // 起点取实时播放位置，再立即跳到按下点。
+                    scrub.start(context.read<MediaPlayer>().position);
+                    scrub.seekTo(target);
+                  },
+                  onScrubSeek: scrub.seekTo,
+                  onScrubEnd: scrub.end,
+                  // 点进度条跳转也走同一套会话（暂停 -> 落定 -> 续播），
+                  // 与主窗口 Slider 的点击行为一致；旧实现是直接 seek，
+                  // 播放中会「跳一下继续播」，两个模式手感不同。
+                  onTapSeek: (target) {
+                    scrub.start(context.read<MediaPlayer>().position);
+                    scrub.seekTo(target);
+                    scrub.end();
+                  },
+                ),
+              ),
+            ),
+            // 退出按钮 (让出刘海 / 状态栏安全区)
+            Positioned(
+              left: 8,
+              top: 8 + MediaQuery.viewPaddingOf(context).top,
+              child: ShortVideoFeedIconButton(
+                icon: Icons.arrow_back_rounded,
+                tooltip: t.exit_short_video_mode,
+                onPressed: exitShortVideoMode,
+              ),
+            ),
+            // 右侧操作
+            Positioned(
+              right: 10,
+              bottom: 110,
+              child: ShortVideoFeedActions(volume: volume),
+            ),
+            // 音量调节指示 (长按音量按钮上下滑动时显示)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: ValueListenableBuilder<double?>(
+                  valueListenable: volume.preview,
+                  builder: (context, preview, _) => AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 150),
+                    child: preview == null
+                        ? const SizedBox.shrink(
+                            key: ValueKey('no-volume-hint'),
+                          )
+                        : Center(
+                            key: const ValueKey('volume-hint'),
+                            child: ShortVideoVolumeIndicator(volume: preview),
+                          ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

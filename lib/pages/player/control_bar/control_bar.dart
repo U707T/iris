@@ -19,10 +19,11 @@ import 'package:iris/utils/short_video.dart';
 /// 单行 (桌面 ≥1200): 播放控制 + 画面适配 / 倍速 / 音量 + 进度条 + 队列 /
 /// 全屏 / 更多。
 ///
-/// 音量不在两行布局里占位: 触屏上有右侧上下滑与系统音量键, 完整滑条从
-/// 「更多 → 音量」进 (桌面单行仍在进度条左边内联滑条)。刷新播放列表、
-/// 横竖屏、音轨、倍速也只在「更多」里 —— 窄屏是底部 sheet, 宽屏是两级
-/// 菜单。控制栏只保留每次播放都会用到的动作。
+/// 音量不在**手机**的两行布局里占位: 触屏上有右侧上下滑与系统音量键, 完整
+/// 滑条从「更多 → 音量」进 (桌面单行仍在进度条左边内联滑条; 桌面两行布局
+/// 放不下滑条, 改用一个音量图标开同一个面板 —— PC 没有硬件音量键)。
+/// 刷新播放列表、横竖屏、音轨、倍速也只在「更多」里 —— 窄屏是底部
+/// sheet, 宽屏是两级菜单。控制栏只保留每次播放都会用到的动作。
 class ControlBar extends HookWidget {
   const ControlBar({
     super.key,
@@ -126,6 +127,12 @@ class ControlBar extends HookWidget {
       color: color,
       overlayColor: overlayColor,
     );
+    final volumeButton = VolumeButton(
+      showControl: showControl,
+      showControlForHover: showControlForHover,
+      color: color,
+      overlayColor: overlayColor,
+    );
     final storageButton = StorageButton(
       showControlForHover: showControlForHover,
       color: color,
@@ -179,13 +186,15 @@ class ControlBar extends HookWidget {
 
     // 两行布局的第二行: 画面适配 · 存储 · 队列 · 短视频 · 更多。
     // 和第一排一样五个位置；短视频只在这条队列里真有视频时占位。
-    // 音量在这里让位（桌面单行仍保留滑条）：触屏上有右侧上下滑与系统音量键，
-    // 需要面板时从「更多 → 音量」进。
+    // 音量为手机让位（触屏有右侧上下滑与系统音量键，需要面板时从
+    // 「更多 → 音量」进）；桌面没有这两种手段，补一个图标入口 ——
+    // 判定用 isDesktop，安卓的五个位置不变。
     final List<Widget> toolButtons = [
       if (file?.type != ContentType.audio) fitButton,
       storageButton,
       playQueueButton,
       if (hasVideos) shortVideoButton,
+      if (isDesktop) volumeButton,
       moreMenuButton,
     ];
 

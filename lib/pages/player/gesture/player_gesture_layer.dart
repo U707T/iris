@@ -52,6 +52,7 @@ class PlayerGestureLayer extends StatefulWidget {
     this.readZoom,
     this.onZoom,
     this.onZoomIndicator,
+    this.onVolumeWheel,
   });
 
   final Widget child;
@@ -103,6 +104,12 @@ class PlayerGestureLayer extends StatefulWidget {
 
   /// 缩放指示器显隐
   final void Function(bool visible)? onZoomIndicator;
+
+  /// 桌面端：滚轮 = 音量（参数是 `scrollDelta.dy`，向上滚为负 = 调大）。
+  ///
+  /// null = 不接管滚轮（短视频模式的滚轮是翻页，音量在音量按钮上）。
+  /// 按住 Ctrl 时仍然优先进缩放（`Ctrl + 滚轮`），不会同时改音量。
+  final void Function(double dy)? onVolumeWheel;
 
   @override
   State<PlayerGestureLayer> createState() => _PlayerGestureLayerState();
@@ -312,17 +319,32 @@ class _PlayerGestureLayerState extends State<PlayerGestureLayer> {
     }
   }
 
-  /// 桌面端 Ctrl + 滚轮无级缩放（短视频模式不支持）
+  /// 桌面端 Ctrl + 滚轮无级缩放；不按 Ctrl 的滚轮交给 [PlayerGestureLayer.onVolumeWheel]
+  /// （音量）。两者都用 pointer signal resolver：更深层的控件（例如音量按钮
+  /// 自己的滚轮微调）先注册就先赢，不会一次滚轮同时改音量和缩放。
   void _handlePointerSignal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent) return;
+    final dy = event.scrollDelta.dy;
+    if (dy == 0) return;
+
     final onZoom = widget.onZoom;
     final readZoom = widget.readZoom;
-    if (onZoom == null || readZoom == null) return;
-    if (event is! PointerScrollEvent) return;
-    if (!HardwareKeyboard.instance.isControlPressed) return;
-    final delta = -event.scrollDelta.dy / 500.0;
-    if (delta == 0) return;
-    onZoom(readZoom() + delta);
-    widget.onZoomIndicator?.call(true);
+    if (onZoom != null &&
+        readZoom != null &&
+        HardwareKeyboard.instance.isControlPressed) {
+      final delta = -dy / 500.0;
+      onZoom(readZoom() + delta);
+      widget.onZoomIndicator?.call(true);
+      return;
+    }
+
+    final onVolumeWheel = widget.onVolumeWheel;
+    if (onVolumeWheel == null) return;
+    GestureBinding.instance.pointerSignalResolver.register(event, (resolved) {
+      final scroll = resolved as PointerScrollEvent;
+      if (scroll.scrollDelta.dy == 0) return;
+      onVolumeWheel(scroll.scrollDelta.dy);
+    });
   }
 
   @override
@@ -344,14 +366,18 @@ class _PlayerGestureLayerState extends State<PlayerGestureLayer> {
       child: RawGestureDetector(
         behavior: HitTestBehavior.opaque,
         gestures: {
-          PlayerDragGestureRecognizer:
-              GestureRecognizerFactoryWithHandlers<PlayerDragGestureRecognizer>(
-            () => _drag,
-            (_) {},
-          ),
+          // 单击识别器必须排在第一位: 竞技场结算（sweep）把胜利判给最先注册
+          // 的成员, 而注册顺序 = 命中顺序 = 这张表的顺序。排第一位才能在
+          // "点的就是画面"时赢过同一层里的拖动 / 长按；画面里的按钮比这一层
+          // 更深, 会先注册, 仍然优先。
           PlayerTapGestureRecognizer:
               GestureRecognizerFactoryWithHandlers<PlayerTapGestureRecognizer>(
             () => _tap,
+            (_) {},
+          ),
+          PlayerDragGestureRecognizer:
+              GestureRecognizerFactoryWithHandlers<PlayerDragGestureRecognizer>(
+            () => _drag,
             (_) {},
           ),
           LongPressGestureRecognizer:

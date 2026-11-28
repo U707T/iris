@@ -8,6 +8,7 @@ import 'package:iris/pages/player/control_bar/volume_slider.dart';
 import 'package:iris/store/use_app_store.dart';
 import 'package:iris/utils/get_localizations.dart';
 import 'package:iris/utils/toggle_mute_or_restore.dart';
+import 'package:iris/utils/volume_steps.dart';
 
 /// 音量面板。
 ///
@@ -58,6 +59,8 @@ class VolumeControl extends HookWidget {
     // (每格滚轮都写整份 AppState 会把加密存储写爆)
     final persistTimer = useRef<Timer?>(null);
     final isVolumeDirty = useRef(false);
+    // 滚轮按累计位移折算 (触控板一次只给几像素, 每个事件都走 1% 会飞)
+    final wheelStepper = useMemoized(() => VolumeWheelStepper(), []);
 
     void schedulePersist() {
       isVolumeDirty.value = true;
@@ -84,6 +87,11 @@ class VolumeControl extends HookWidget {
         final delta = event.scrollDelta.dy;
         if (delta == 0) return;
 
+        // 步进按累计位移折算 (普通滚轮一格约 4%), 不再是固定的 2%；
+        // 触控板还没攒够一格时什么都不做（连静音都不要取消）
+        final step = wheelStepper.stepFor(delta);
+        if (step == 0) return;
+
         showControl();
         final appStore = useAppStore();
         if (appStore.state.isMuted) {
@@ -92,7 +100,7 @@ class VolumeControl extends HookWidget {
         // 读实时值而不是 build 时捕获的 volume: 快速滚轮下否则会丢步
         unawaited(
           appStore.updateVolume(
-            appStore.state.volume + (delta < 0 ? 2 : -2),
+            appStore.state.volume + step,
             persist: false,
           ),
         );

@@ -30,15 +30,41 @@ import 'package:flutter/gestures.dart';
 /// 判负 —— 所以这里**不需要**再设一个按压时长上限，设了反而会把 300~500ms 的
 /// 「慢一点」吞掉。
 ///
+/// ## 不抢深层控件的点击
+///
+/// 抬起时**不能**自己 `resolve(accepted)`。竞技场里"先接受者赢"，而同一个
+/// 指针上的按钮 / 进度条识别器只在竞技场结算（`sweep`，同一次事件派发结束时）
+/// 才拿到裁决 —— 谁先抢跑谁就赢，结果是短视频模式里退出按钮、右侧操作栏、
+/// 进度条**全部**收不到点击（点哪儿都变成播放 / 暂停）。这也是
+/// "短视频模式无法退出"的根因。
+///
+/// 现在按 Flutter 自己的约定走：不抢跑，等 `sweep` 裁决；`sweep` 把胜利判给
+/// **最先注册**的成员，也就是命中测试里最深的那个 —— 按钮永远优先于画面。
+/// 为了在"点的就是画面本身"时仍然赢过同层的手势（拖动 / 长按），
+/// `PlayerGestureLayer` 把本识别器排在手势表的第一位。
+///
+/// 单击"立即"响应不受影响：`sweep` 就发生在抬起事件的派发末尾，同一帧。
+///
 /// 双击窗口用 `Timer` 而不是用 `PointerEvent.timeStamp` 相减：时间戳在部分平台
 /// （以及 `flutter_test` 的合成事件）上是常量或精度很粗，靠减法判窗口会失效；
 /// Flutter 官方的 `DoubleTapGestureRecognizer` 也是用计时器控制窗口的。
 class PlayerTapGestureRecognizer extends OneSequenceGestureRecognizer {
   PlayerTapGestureRecognizer({
     super.debugOwner,
+    super.supportedDevices,
+    bool Function(int buttons)? allowedButtonsFilter,
     this._deferSingleTap,
     this.doubleTapWindow = kDoubleTapWindow,
-  });
+  }) : super(
+         allowedButtonsFilter: allowedButtonsFilter ?? _primaryButtonOnly,
+       );
+
+  /// 只认主键。
+  ///
+  /// `OneSequenceGestureRecognizer` 默认接受**所有**按键：不拦的话，
+  /// 桌面端在画面上点右键 / 中键也会被当成"点了一下"（切播放 / 暂停），
+  /// 与所有桌面播放器的手感相反。
+  static bool _primaryButtonOnly(int buttons) => buttons == kPrimaryButton;
 
   /// 这次单击是否要推迟到双击窗口结束后再触发（见类说明）。
   /// null = 永不推迟（单击第一时间响应）。
@@ -72,6 +98,12 @@ class PlayerTapGestureRecognizer extends OneSequenceGestureRecognizer {
   Offset? _pendingPosition;
   Timer? _pendingTimer;
 
+  /// 抬起的落点（竞技场裁决可能晚于抬起事件，先把位置存下来）
+  Offset? _upPosition;
+
+  /// 竞技场是否已经把自己判为赢家
+  bool _wonArena = false;
+
   @override
   void addAllowedPointer(PointerDownEvent event) {
     // 已经有一根手指在跟：额外手指不参与（双指缩放由外层 Listener 处理）
@@ -82,6 +114,8 @@ class PlayerTapGestureRecognizer extends OneSequenceGestureRecognizer {
     }
     _pointer = event.pointer;
     _downPosition = event.position;
+    _upPosition = null;
+    _wonArena = false;
     startTrackingPointer(event.pointer, event.transform);
   }
 
@@ -101,13 +135,23 @@ class PlayerTapGestureRecognizer extends OneSequenceGestureRecognizer {
         _reject();
         return;
       }
-      resolve(GestureDisposition.accepted);
-      _handleTapUp(event.position);
-      _finish();
+      // 不在这里 resolve: 让竞技场结算来裁决（见类说明）。
+      // 只有一个成员时竞技场在按下那一刻就裁决完了, 所以还要在这里补一次。
+      _upPosition = event.position;
+      _checkUp();
       return;
     }
 
     if (event is PointerCancelEvent) _reject();
+  }
+
+  /// 竞技场已经判自己赢、并且抬起位置也有值 → 才真正发单击
+  void _checkUp() {
+    final position = _upPosition;
+    if (!_wonArena || position == null) return;
+    _upPosition = null;
+    _handleTapUp(position);
+    _finish();
   }
 
   void _handleTapUp(Offset position) {
@@ -165,17 +209,24 @@ class PlayerTapGestureRecognizer extends OneSequenceGestureRecognizer {
   }
 
   void _finish() {
+    _upPosition = null;
+    _wonArena = false;
     final pointer = _pointer;
     _pointer = null;
     if (pointer != null) stopTrackingPointer(pointer);
   }
 
   @override
-  void acceptGesture(int pointer) {}
+  void acceptGesture(int pointer) {
+    if (pointer != _pointer) return;
+    // 竞技场判自己赢: 单成员时这会发生在按下那一刻, 真正的单击等抬起再发
+    _wonArena = true;
+    _checkUp();
+  }
 
   @override
   void rejectGesture(int pointer) {
-    // 拖动 / 长按赢了：不触发单击，同时清掉双击配对，
+    // 拖动 / 长按 / 更深层的按钮赢了：不触发单击，同时清掉双击配对，
     // 免得「长按松手之后紧随的一下点击」被误判成双击
     _cancelPendingTap();
     _stopDoubleTapWindow();
@@ -185,6 +236,8 @@ class PlayerTapGestureRecognizer extends OneSequenceGestureRecognizer {
   @override
   void didStopTrackingLastPointer(int pointer) {
     _pointer = null;
+    _upPosition = null;
+    _wonArena = false;
   }
 
   @override
