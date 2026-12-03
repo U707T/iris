@@ -49,8 +49,7 @@ class About extends HookWidget {
     ];
     final failures = [
       for (final (label, store) in stores)
-        if (PersistenceHealth.failureFor(label, store) case final failure?)
-          failure,
+        ?PersistenceHealth.failureFor(label, store),
     ];
 
     useEffect(() {

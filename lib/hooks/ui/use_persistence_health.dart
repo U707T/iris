@@ -38,7 +38,7 @@ class PersistenceHealth {
     ];
     return PersistenceHealth([
       for (final (label, store) in stores)
-        if (failureFor(label, store) case final failure?) failure,
+        ?failureFor(label, store),
     ]);
   }
 }
