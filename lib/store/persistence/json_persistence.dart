@@ -51,6 +51,16 @@ class JsonPersistence<T> {
   /// 最近一次写入错误（不向 UI 抛，避免 unawaited save 变成未捕获异常）。
   Object? lastSaveError;
 
+  /// 保留底层持久化源，返回所有归档路径（无法导出的后端返回空列表）。
+  Future<List<String>> preserveCorruptData() async {
+    if (store is RecoverableKeyValueStore) {
+      return (store as RecoverableKeyValueStore).preserveCorrupt(key);
+    }
+    return const [];
+  }
+
+  void clearSaveError() => lastSaveError = null;
+
   Future<T?> load() async {
     try {
       var raw = await store.read(key);

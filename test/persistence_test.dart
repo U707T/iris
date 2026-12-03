@@ -33,6 +33,20 @@ class _FailingReadStore extends _MemoryStore {
   }
 }
 
+class _ArchiveMemoryStore extends _MemoryStore implements RecoverableKeyValueStore {
+  final List<String> archived = [];
+
+  @override
+  Future<List<String>> preserveCorrupt(String key) async {
+    final raw = values.remove(key);
+    if (raw == null) return const [];
+    final name = '$key.corrupt-1';
+    values[name] = raw;
+    archived.add(name);
+    return [name];
+  }
+}
+
 class _SlowStore extends _MemoryStore {
   final Completer<void> firstWriteGate = Completer<void>();
 
@@ -183,5 +197,21 @@ void main() {
 
     await subject.save({'x': 1});
     expect(store.writes, 0);
+  });
+
+  test('用户确认重置时先归档坏数据，再写默认状态', () async {
+    final store = _ArchiveMemoryStore()..values['test'] = '{坏 JSON';
+    final persistence = _persistence(store);
+    final subject = _TestStore(persistence);
+
+    await subject.ready;
+    expect(subject.loadError, isA<FormatException>());
+    final archived = await subject.resetFailedState();
+
+    expect(archived, ['test.corrupt-1']);
+    expect(store.values['test.corrupt-1'], '{坏 JSON');
+    expect(store.values['test'], contains('"schema":1'));
+    expect(subject.loadError, isNull);
+    expect(subject.state, isEmpty);
   });
 }

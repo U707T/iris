@@ -2,6 +2,11 @@ import 'dart:async';
 
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:iris/pages/player/player_handoff.dart';
+import 'package:iris/store/persistent_store.dart';
+import 'package:iris/store/use_app_store.dart';
+import 'package:iris/store/use_history_store.dart';
+import 'package:iris/store/use_play_queue_store.dart';
+import 'package:iris/store/use_storage_store.dart';
 import 'package:iris/utils/logger.dart';
 import 'package:iris/utils/platform.dart';
 import 'package:iris/utils/window_state.dart';
@@ -26,8 +31,34 @@ void useDesktopExitSave() {
         await activeHandoffPlayer?.saveProgress();
         // 防抖保存可能还没触发: 关窗前把最后的位置 / 最大化状态补上
         await saveCurrentWindowState();
+        // dispose() 会启动异步 save，但关窗前必须确认四个 JSON store 的队列已排空。
+        // 不再用 try/catch 吞掉单个 store 错误：先逐个收集，保证其余 store 也 flush，
+        // 然后把失败反馈到 UI，再销毁窗口。
+        final List<PersistentStore<dynamic>> stores = [
+          useAppStore(),
+          useHistoryStore(),
+          usePlayQueueStore(),
+          useStorageStore(),
+        ];
+        final failures = <String>[];
+        for (final store in stores) {
+          try {
+            await store.flush();
+          } catch (e) {
+            failures.add('${store.runtimeType}: $e');
+          }
+        }
+        if (failures.isNotEmpty) {
+          throw StateError('本地状态未能全部保存：${failures.join('；')}');
+        }
       } catch (e) {
         logger('Save progress before exit failed: $e');
+        // 桌面端已进入退出路径，至少用日志 + 原生窗口标题提示一次，
+        // 不阻塞退出；常驻 Banner 会在下次启动看到坏档/写失败状态时再提示。
+        try {
+          await windowManager.setTitle('IRIS · 保存失败（详情见日志）');
+          await Future<void>.delayed(const Duration(seconds: 2));
+        } catch (_) {}
       } finally {
         // 无论保存成功与否都必须销毁, 否则 setPreventClose 会把窗口卡住
         await windowManager.destroy();

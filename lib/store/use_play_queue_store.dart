@@ -33,6 +33,10 @@ class PlayQueueStore extends PersistentStore<PlayQueueState> {
             ),
       );
 
+  /// 播放队列 store 复用父类的「先归档坏档再重置」实现。
+  @override
+  Future<List<String>> resetFailedState() => super.resetFailedState();
+
   /// 统一落盘入口: update / updateCurrentIndex / add / remove 必须走同一判定,
   /// 否则会出现"索引被存了、队列却没存"的错位 (重启后索引指向不存在的条目)。
   ///

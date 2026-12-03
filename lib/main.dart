@@ -9,6 +9,7 @@ import 'package:iris/l10n/app_localizations.dart';
 import 'package:iris/models/file.dart';
 import 'package:iris/utils/check_content_type.dart';
 import 'package:iris/pages/home/home.dart';
+import 'package:iris/hooks/ui/use_persistence_health.dart';
 import 'package:iris/store/use_app_store.dart';
 import 'package:iris/store/use_history_store.dart';
 import 'package:iris/store/use_play_queue_store.dart';
@@ -155,6 +156,7 @@ class MyApp extends HookWidget {
       return null;
     }, []);
 
+    final persistenceHealth = usePersistenceHealth();
     ThemeMode themeMode =
         useAppStore().select(context, (state) => state.themeMode);
     String language = useAppStore().select(context, (state) => state.language);
@@ -210,9 +212,50 @@ class MyApp extends HookWidget {
         themeMode: themeMode,
         home: const Home(),
         builder: (context, child) {
+          // 持久化失败不能只写日志：错误 store 会拒绝覆盖原 JSON，常驻 Banner 告知用户
+          // 本次改动不会保存，并在设置 / 关于里提供「先保留坏档再重置」入口。
+          final Widget withPersistenceWarning = persistenceHealth.hasFailure
+              ? Column(
+                  children: [
+                    Material(
+                      color: theme.light.colorScheme.errorContainer,
+                      child: SafeArea(
+                        bottom: false,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.warning_amber_rounded,
+                                color: theme.light.colorScheme.onErrorContainer,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  '本地状态读取/保存失败：本次修改可能不会保存。'
+                                  '原始文件未删除；请在「设置 → 关于」查看原因并恢复。',
+                                  style: TextStyle(
+                                    color: theme.light.colorScheme.onErrorContainer,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    Expanded(child: child!),
+                  ],
+                )
+              : child!;
           // 兼容尚未迁移到 material_ui 的第三方包 (flutter_markdown 等)
           // ignore: deprecated_member_use
-          final Widget content = MaterialUiCompatibilityBridge(child: child!);
+          final Widget content = MaterialUiCompatibilityBridge(
+            child: withPersistenceWarning,
+          );
           // 临时规避 Windows 引擎无障碍桥崩溃 (flutter/flutter#175041):
           // 开启后关闭本应用的 Windows 无障碍集成, 引擎便不再构建语义树。
           // 代价: 屏幕阅读器无法读取本应用。详见 windows_a11y_compat.dart。

@@ -31,6 +31,10 @@ class AppStore extends PersistentStore<AppState> {
     set(state.copyWith(autoPlay: autoPlay));
   }
 
+  /// 设置 store 复用父类的「先归档坏档再重置」实现。
+  @override
+  Future<List<String>> resetFailedState() => super.resetFailedState();
+
   Future<void> updateShuffle(bool shuffle) async {
     if (!isLoaded) await ready;
     set(state.copyWith(shuffle: shuffle));

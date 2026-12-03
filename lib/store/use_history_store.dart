@@ -21,6 +21,10 @@ class HistoryStore extends PersistentStore<HistoryState> {
             ),
       );
 
+  /// 历史 store 复用父类的「先归档坏档再重置」实现。
+  @override
+  Future<List<String>> resetFailedState() => super.resetFailedState();
+
   /// 最多保留的历史条数 (防止无限增长: 每个条目都会随整个 map 一起
   /// 序列化写盘, 不设上限时 save 会随观看历史越来越慢)。
   static const int maxEntries = 300;

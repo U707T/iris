@@ -1,19 +1,26 @@
 import 'dart:async';
 
 import 'package:iris/store/persistence/json_persistence.dart';
+import 'package:iris/store/persistence/key_value_store.dart';
 import 'package:iris/utils/logger.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_zustand/flutter_zustand.dart';
 
 abstract class PersistentStore<T> extends Store<T> {
-  PersistentStore(super.initialState, this.persistence) {
+  PersistentStore(T initialState, this.persistence)
+      : _initialState = initialState,
+        super(initialState) {
     _init();
   }
 
   @protected
   final JsonPersistence<T> persistence;
 
+  final T _initialState;
   final Completer<void> _ready = Completer<void>();
+
+  T get _defaultStateForReset => _initialState;
+
   bool _isLoaded = false;
   Object? _loadError;
 
@@ -66,6 +73,34 @@ abstract class PersistentStore<T> extends Store<T> {
   }
 
   Object? get saveError => _loadError ?? persistence.lastSaveError;
+
+  /// Whether the underlying store can archive its raw source before a reset.
+  bool get canArchiveFailedState =>
+      persistence.store is RecoverableKeyValueStore;
+
+  /// 本地状态读写失败后，只有用户明确要求才丢弃坏档并恢复默认值。
+  ///
+  /// 先把原始 JSON 改名保留为 `.corrupt-<时间戳>`，再删正式 key；任一步失败都
+  /// 不清错误，避免 UI 显示「已重置」但原档/错误状态不一致。
+  Future<List<String>> resetFailedState() async {
+    await ready;
+    if (loadError == null && persistence.lastSaveError == null) {
+      throw StateError('当前没有需要重置的持久化错误');
+    }
+    final archived = await persistence.preserveCorruptData();
+    await persistence.store.delete(persistence.key);
+    // delete 完成后清除内存错误，再通过正常入口写入默认状态。
+    // 若默认状态写入失败，saveError 会保留供 UI 提示，不会伪报成功。
+    _loadError = null;
+    persistence.clearSaveError();
+    set(_defaultStateForReset);
+    await persistence.save(_defaultStateForReset);
+    await persistence.flush();
+    if (persistence.lastSaveError != null) {
+      throw StateError('默认状态写入失败：${persistence.lastSaveError}');
+    }
+    return archived;
+  }
 
   /// Wait for pending writes and surface a failure to callers such as exit-save.
   Future<void> flush() async {

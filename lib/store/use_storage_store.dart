@@ -21,6 +21,10 @@ class StorageStore extends PersistentStore<StorageState> {
             ),
       );
 
+  /// 存储配置复用父类的「先归档坏档再重置」实现。
+  @override
+  Future<List<String>> resetFailedState() => super.resetFailedState();
+
   Storage? findById(String id) =>
       state.storages.firstWhereOrNull((storage) => storage.id == id);
 

@@ -11,6 +11,13 @@ abstract class KeyValueStore {
   Future<void> delete(String key);
 }
 
+/// Preserve raw backend data before a user-requested reset where the backend
+/// supports export. Secure storage cannot expose its raw encrypted blob.
+abstract interface class RecoverableKeyValueStore {
+  /// Rename unreadable source files to `.corrupt-*` and return their paths.
+  Future<List<String>> preserveCorrupt(String key);
+}
+
 class SecureKeyValueStore implements KeyValueStore {
   SecureKeyValueStore._();
   static final SecureKeyValueStore instance = SecureKeyValueStore._();
@@ -32,7 +39,7 @@ typedef RenameFile = Future<File> Function(File file, String destination);
 /// A flushed temporary file plus a recoverable copy of the last committed file.
 /// Windows may require removing the destination before rename. The backup must
 /// survive that gap, including a process exit or a failed second rename.
-class FileKeyValueStore implements KeyValueStore {
+class FileKeyValueStore implements KeyValueStore, RecoverableKeyValueStore {
   FileKeyValueStore({
     AppDirectoryProvider? directoryProvider,
     RenameFile? rename,
@@ -91,6 +98,26 @@ class FileKeyValueStore implements KeyValueStore {
         logger('Failed to remove obsolete state backup: $e');
       }
     }
+  }
+
+  @override
+  Future<List<String>> preserveCorrupt(String key) async {
+    final file = await _file(key);
+    final candidates = [
+      file,
+      File('${file.path}.bak'),
+      File('${file.path}.tmp'),
+    ];
+    final archived = <String>[];
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    for (var i = 0; i < candidates.length; i++) {
+      final candidate = candidates[i];
+      if (!await candidate.exists()) continue;
+      final destination = File('${candidate.path}.corrupt-$stamp-$i');
+      await candidate.rename(destination.path);
+      archived.add(destination.path);
+    }
+    return archived;
   }
 
   @override

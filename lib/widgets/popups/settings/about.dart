@@ -11,6 +11,12 @@ import 'package:iris/utils/get_localizations.dart';
 import 'package:iris/utils/url.dart';
 import 'package:iris/widgets/panel.dart';
 import 'package:iris/widgets/setting_row.dart';
+import 'package:iris/store/use_app_store.dart';
+import 'package:iris/store/use_history_store.dart';
+import 'package:iris/store/use_play_queue_store.dart';
+import 'package:iris/store/use_storage_store.dart';
+import 'package:iris/store/persistent_store.dart';
+import 'package:iris/hooks/ui/use_persistence_health.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 bool isMsix() {
@@ -33,6 +39,19 @@ class About extends HookWidget {
     final t = getLocalizations(context);
     final packageInfo = useState<PackageInfo?>(null);
     final noNewVersion = useState(false);
+    final resetBusy = useState(false);
+    final resetMessage = useState<String?>(null);
+    final stores = <(String, PersistentStore<dynamic>)>[
+      ('设置', useAppStore()),
+      ('播放队列', usePlayQueueStore()),
+      ('历史', useHistoryStore()),
+      ('存储 / 收藏', useStorageStore()),
+    ];
+    final failures = [
+      for (final (label, store) in stores)
+        if (PersistenceHealth.failureFor(label, store) case final failure?)
+          failure,
+    ];
 
     useEffect(() {
       void getPackageInfo() async =>
@@ -83,6 +102,97 @@ class About extends HookWidget {
             ],
           ),
         ),
+        if (failures.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: scheme.errorContainer,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '本地状态读取/保存失败：本次改动可能不会保存。原始文件未删除。',
+                      style: TextStyle(color: scheme.onErrorContainer),
+                    ),
+                    const SizedBox(height: 8),
+                    for (final failure in failures)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${failure.label}: ${failure.error}',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: scheme.onErrorContainer),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: resetBusy.value
+                                  ? null
+                                  : () async {
+                                      final confirmed = await showDialog<bool>(
+                                        context: context,
+                                        builder: (ctx) => AlertDialog(
+                                          title: const Text('保留坏档并重置？'),
+                                          content: Text(
+                                            failure.canArchive
+                                                ? '将先把「${failure.label}」的原始 JSON 改名保留为 .corrupt-时间戳，\n'
+                                                    '再清空该项并写入默认状态。可在应用数据目录手工恢复。'
+                                                : '此项使用系统安全存储，无法导出原始密文。确认后只会清除此项并恢复默认状态；'
+                                                    '普通设置会保留。',
+                                          ),
+                                          actions: [
+                                            TextButton(
+                                              onPressed: () => Navigator.pop(ctx, false),
+                                              child: Text(t.cancel),
+                                            ),
+                                            TextButton(
+                                              onPressed: () => Navigator.pop(ctx, true),
+                                              child: const Text('保留坏档并重置'),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                      if (confirmed != true) return;
+                                      resetBusy.value = true;
+                                      try {
+                                        final archived = await failure.reset();
+                                        resetMessage.value = !failure.canArchive
+                                            ? '${failure.label} 已重置；该后端使用安全存储，无法导出原始密文。'
+                                            : archived.isEmpty
+                                            ? '${failure.label} 已重置；没有找到可归档的文件。'
+                                            : '${failure.label} 已重置。坏档已保留：\\n${archived.join('\\n')}';
+                                      } catch (e) {
+                                        resetMessage.value = '重置失败，原始数据仍保留：$e';
+                                      } finally {
+                                        resetBusy.value = false;
+                                      }
+                                    },
+                              child: const Text('重置…'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (resetMessage.value != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: SelectableText(
+                          resetMessage.value!,
+                          style: TextStyle(color: scheme.onErrorContainer),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         PanelSection(
           children: [
             SettingRow(
