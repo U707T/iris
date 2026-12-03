@@ -7,8 +7,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_zustand/flutter_zustand.dart';
 
 abstract class PersistentStore<T> extends Store<T> {
-  PersistentStore(super.initialState, this.persistence)
-      : _initialState = initialState {
+  // ignore: use_super_parameters — keep a copy of the initial state for explicit reset.
+  PersistentStore(T initialState, this.persistence)
+      : _initialState = initialState,
+        super(initialState) {
     _init();
   }
 
