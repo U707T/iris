@@ -168,6 +168,40 @@ void main() {
     });
   });
 
+  group('高 DPI 单位换算', () {
+    test('物理像素工作区按 scaleFactor 换成逻辑像素', () {
+      // window_size 在 150% 缩放下报 2560x1440 物理，逻辑只有 ~1706x960
+      const physical = Rect.fromLTWH(0, 0, 2560, 1440);
+      final logical = toLogicalRect(physical, 1.5);
+      expect(logical.width, closeTo(1706.67, 0.01));
+      expect(logical.height, closeTo(960, 0.01));
+      expect(logical.right, lessThanOrEqualTo(1706.67));
+    });
+
+    test('scaleFactor 为 1 或非法时原样返回', () {
+      const physical = Rect.fromLTWH(10, 20, 1920, 1080);
+      expect(toLogicalRect(physical, 1), physical);
+      expect(toLogicalRect(physical, 0), physical);
+      expect(toLogicalRect(physical, -2), physical);
+    });
+
+    test('换算后的小窗落在逻辑工作区内（125% / 150% 两档）', () {
+      for (final double scale in <double>[1.25, 1.5]) {
+        // 副屏在左侧、且带 DPI 缩放：不换算时 x 会是负数倍的物理值
+        final physical = Rect.fromLTWH(-2560, 0, 2560, 1440);
+        final area = toLogicalRect(physical, scale);
+        final bounds = computePictureInPictureBounds(
+          workArea: area,
+          aspectRatio: 16 / 9,
+        );
+        expect(bounds.left, greaterThanOrEqualTo(area.left));
+        expect(bounds.top, greaterThanOrEqualTo(area.top));
+        expect(bounds.right, lessThanOrEqualTo(area.right + 1e-9));
+        expect(bounds.bottom, lessThanOrEqualTo(area.bottom + 1e-9));
+      }
+    });
+  });
+
   group('状态', () {
     test('PlayerUiStore 镜像小窗状态', () {
       final store = usePlayerUiStore();

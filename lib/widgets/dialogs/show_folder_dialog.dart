@@ -37,6 +37,9 @@ class LocalDialog extends HookWidget {
     void add() {
       useStorageStore().addStorage(
         LocalStorage(
+          // 每条本地文件夹都要有自己的 id：全用 'local' 时删一条会连带删掉
+          // 其它本地文件夹与它们的收藏。
+          id: newLocalStorageId(),
           type: type.value,
           name: name.value,
           basePath: basePath.value,
@@ -48,6 +51,8 @@ class LocalDialog extends HookWidget {
       useStorageStore().updateStorage(
         useStorageStore().state.storages.indexOf(storage! as Storage),
         LocalStorage(
+          // 编辑保留原 id：收藏/历史/播放队列都按 id 关联。
+          id: storage!.id,
           type: type.value,
           name: name.value,
           basePath: basePath.value,

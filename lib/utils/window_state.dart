@@ -17,17 +17,37 @@ Rect? windowBoundsFromState(List<double>? bounds) {
 ///
 /// 外接屏被拔掉 / 分辨率变了之后直接 `setBounds` 会把窗口放到屏幕外，
 /// 用户只会看到"应用启动了但找不到窗口"。
+///
+/// 单位：记忆里的 bounds 是**逻辑像素**（`window_manager` 口径），而
+/// `screen.visibleFrame` 是**物理像素**（`window_size` 口径）。高 DPI 下不换算
+/// 会误判（150% 时把逻辑 1200 宽当成物理 1200，实际只占 800 逻辑宽），
+/// 于是把本来可见的窗口判成屏外、或者反过来。
 Future<bool> isVisibleOnScreen(Rect rect) async {
   try {
     final screens = await window_size.getScreenList();
     if (screens.isEmpty) return true;
     return screens.any((screen) {
-      final intersect = screen.visibleFrame.intersect(rect);
+      final logicalFrame = _toLogicalFrame(
+        screen.visibleFrame,
+        screen.scaleFactor,
+      );
+      final intersect = logicalFrame.intersect(rect);
       return intersect.width > 100 && intersect.height > 100;
     });
   } catch (_) {
     return true;
   }
+}
+
+/// 物理像素矩形 → 逻辑像素矩形；`scaleFactor <= 0` 时原样返回。
+Rect _toLogicalFrame(Rect physical, double scaleFactor) {
+  if (scaleFactor <= 0 || scaleFactor == 1) return physical;
+  return Rect.fromLTWH(
+    physical.left / scaleFactor,
+    physical.top / scaleFactor,
+    physical.width / scaleFactor,
+    physical.height / scaleFactor,
+  );
 }
 
 bool _restoredBounds = false;

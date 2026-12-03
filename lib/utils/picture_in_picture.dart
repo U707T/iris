@@ -315,19 +315,42 @@ class _DesktopPictureInPictureWindow {
   }
 
   /// 小窗该贴哪块屏幕: 用窗口当前所在的屏幕, 拿不到就退回主屏。
+  ///
+  /// 注意 `window_size` 报的 `visibleFrame` / `frame` 是**物理像素**，
+  /// 而 `window_manager.setBounds` 收的是**逻辑像素**。高 DPI（125%/150%）下
+  /// 不换算会把目标坐标放大 1.25~1.5 倍，小窗整体跑到屏幕外（125% 时只剩几十像素可见）。
+  /// `use_resize_window` 里做尺寸上限时已经除过 `scaleFactor`，这里保持同一口径。
   Future<Rect> _workArea() async {
     try {
       final window_size.Screen? screen = await window_size.getCurrentScreen();
-      if (screen != null) return screen.visibleFrame;
+      if (screen != null) {
+        return toLogicalRect(screen.visibleFrame, screen.scaleFactor);
+      }
 
       final List<window_size.Screen> screens =
           await window_size.getScreenList();
-      if (screens.isNotEmpty) return screens.first.visibleFrame;
+      if (screens.isNotEmpty) {
+        return toLogicalRect(screens.first.visibleFrame, screens.first.scaleFactor);
+      }
     } catch (e) {
       logger('Reading screen bounds for picture-in-picture failed: $e');
     }
     return const Rect.fromLTWH(0, 0, 1280, 720);
   }
+}
+
+/// 物理像素矩形 → 逻辑像素矩形（`scaleFactor <= 0` 时原样返回）。
+///
+/// 抽成纯函数是为了能单测：高 DPI 下 `window_size` 与 `window_manager` 的单位
+/// 不一致，这类问题只能靠数值断言守住。
+Rect toLogicalRect(Rect physical, double scaleFactor) {
+  if (scaleFactor <= 0 || scaleFactor == 1) return physical;
+  return Rect.fromLTWH(
+    physical.left / scaleFactor,
+    physical.top / scaleFactor,
+    physical.width / scaleFactor,
+    physical.height / scaleFactor,
+  );
 }
 
 final _DesktopPictureInPictureWindow _desktopWindow =

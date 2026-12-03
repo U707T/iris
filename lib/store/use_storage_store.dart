@@ -53,12 +53,26 @@ class StorageStore extends PersistentStore<StorageState> {
 
   Future<void> removeStorage(Storage storage) async {
     if (!isLoaded) await ready;
+    // 按「实例」删：同一 id 有多条（历史数据里本地存储都叫 local）时，
+    // 只删命中的那一条，并只清掉指向它的收藏，不能把同 id 的兄弟项一起清掉。
+    final index = state.storages.indexOf(storage);
+    final storages = [...state.storages];
+    if (index >= 0) {
+      storages.removeAt(index);
+    } else {
+      storages.removeWhere((s) => s.id == storage.id);
+    }
+    // 只有「删完之后没有同 id 存储了」才清理该 id 的收藏；
+    // 否则留着兄弟存储的收藏（它们还指向仍然存在的存储）。
+    final stillExists = storages.any((s) => s.id == storage.id);
     set(
       state.copyWith(
-        storages: state.storages.where((s) => s.id != storage.id).toList(),
-        favorites: state.favorites
-            .where((f) => f.storageId != storage.id)
-            .toList(),
+        storages: storages,
+        favorites: stillExists
+            ? state.favorites
+            : state.favorites
+                  .where((f) => f.storageId != storage.id)
+                  .toList(),
         currentStorage: state.currentStorage?.id == storage.id
             ? null
             : state.currentStorage,

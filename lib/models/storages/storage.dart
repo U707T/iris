@@ -15,6 +15,17 @@ part 'storage.g.dart';
 
 const String localStorageId = 'local';
 
+/// 为「用户自己添加的本地文件夹」生成唯一 id。
+///
+/// 以前所有本地存储都用同一个 `local`：`StorageStore.removeStorage` 按 id 过滤，
+/// 删一个本地存储会把**所有**本地存储与它们的收藏一起删掉。
+/// 运行时发现的系统盘（internal/sdcard/usb/network）仍然用 [localStorageId]，
+/// 它们不是持久化条目，靠 basePath 识别，不受这里影响。
+String newLocalStorageId() =>
+    'local-${DateTime.now().microsecondsSinceEpoch}-${_localIdSeq++}';
+
+int _localIdSeq = 0;
+
 enum StorageType { none, internal, network, usb, sdcard, webdav }
 
 enum StorageOptions { edit, remove }
