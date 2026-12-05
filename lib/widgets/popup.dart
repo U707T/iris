@@ -33,6 +33,9 @@ class Popup<T> extends PopupRoute<T> {
   final Widget child;
   final PopupDirection direction;
   late final FocusNode _focusNode;
+  // 路由会随主题、窗口尺寸等外部状态重建；key 必须在同一弹层内保持稳定，
+  // 否则存储扫描、播放队列滚动位置等子状态会被销毁并重新创建。
+  final Key _dismissibleKey = UniqueKey();
 
   bool _isPopping = false;
 
@@ -108,12 +111,12 @@ class Popup<T> extends PopupRoute<T> {
                 );
               },
               child: Dismissible(
-                key: UniqueKey(),
+                key: _dismissibleKey,
                 direction: direction == PopupDirection.left
                     ? DismissDirection.endToStart
                     : DismissDirection.startToEnd,
                 onUpdate: (details) {
-                  if (details.previousReached) {
+                  if (details.reached && !details.previousReached) {
                     _popOnce(context);
                   }
                 },

@@ -16,6 +16,20 @@ class PersistenceHealth {
 
   bool get hasFailure => failedStores.isNotEmpty;
 
+  bool _hasSameFailures(PersistenceHealth other) {
+    if (failedStores.length != other.failedStores.length) return false;
+    for (var i = 0; i < failedStores.length; i++) {
+      final current = failedStores[i];
+      final previous = other.failedStores[i];
+      if (current.label != previous.label ||
+          !identical(current.error, previous.error) ||
+          current.canArchive != previous.canArchive) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   static PersistenceFailure? failureFor(
     String label,
     PersistentStore<dynamic> store,
@@ -60,12 +74,17 @@ class PersistenceFailure {
 /// 全局 UI 消费状态：Store 自身不是 Hook / ChangeNotifier，定期轻量读取错误引用，
 /// 只要错误状态变化就刷新 Banner。区间 500ms，启动错误提示最多延后半秒。
 PersistenceHealth usePersistenceHealth() {
-  final tick = useState(0);
+  final health = useState(PersistenceHealth.read());
   useEffect(() {
     final timer = Stream.periodic(const Duration(milliseconds: 500)).listen((_) {
-      tick.value++;
+      final next = PersistenceHealth.read();
+      // 不把轮询本身变成全局刷新；read() 每次会生成新的列表和 reset 闭包，
+      // 只比较 Banner 实际消费的错误来源、错误引用与恢复能力。
+      if (!next._hasSameFailures(health.value)) {
+        health.value = next;
+      }
     });
     return timer.cancel;
   }, const []);
-  return PersistenceHealth.read();
+  return health.value;
 }

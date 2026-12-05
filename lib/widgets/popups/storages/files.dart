@@ -77,6 +77,8 @@ class Files extends HookWidget {
       storage,
       currentPath,
       refreshState.value,
+      // 授权返回后面板会保留，必须丢弃无权限时缓存的扫描结果。
+      storagePermissionStatus.value,
     ]);
     useEffect(() => scan.cancel, [scan]);
     final getFiles = useMemoized(
