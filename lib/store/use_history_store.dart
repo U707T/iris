@@ -5,6 +5,7 @@ import 'package:iris/store/persistence/json_persistence.dart';
 import 'package:iris/store/persistence/key_value_store.dart';
 import 'package:iris/store/persistent_store.dart';
 import 'package:iris/store/state_decoders.dart';
+import 'package:iris/utils/history_migration.dart';
 
 class HistoryStore extends PersistentStore<HistoryState> {
   HistoryStore({JsonPersistence<HistoryState>? persistence})
@@ -18,6 +19,8 @@ class HistoryStore extends PersistentStore<HistoryState> {
               key: 'history_state',
               fromJson: decodeHistoryState,
               toJson: (state) => state.toJson(),
+              // 旧键 `storageId:uri` 在读取时规范化为文件标识并合并重复项。
+              onLoaded: migrateHistoryKeys,
             ),
       );
 
