@@ -1,14 +1,61 @@
 import 'dart:async';
 import 'dart:ui';
+
+import 'package:flutter/widgets.dart' show ModalRoute;
 import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:flutter_zustand/flutter_zustand.dart';
+import 'package:iris/models/file.dart';
 import 'package:iris/models/player.dart';
+import 'package:iris/store/use_app_store.dart';
+import 'package:iris/store/use_play_queue_store.dart';
+import 'package:iris/store/use_player_ui_store.dart';
+import 'package:iris/utils/background_playback.dart';
 import 'package:iris/utils/logger.dart';
+import 'package:iris/utils/picture_in_picture.dart';
+import 'package:iris/utils/platform.dart';
 import 'package:provider/provider.dart';
 
 void useAppLifecycle() {
   final context = useContext();
 
   AppLifecycleState? appLifecycleState = useAppLifecycleState();
+
+  // 画中画 / 后台暂停的判定需要的播放状态快照。用 select 而不是
+  // context.read: 这些值在 build 时就拿, 生命周期事件到达时直接用。
+  final bool isPlaying = context.select<MediaPlayer, bool>(
+    (player) => player.isPlaying,
+  );
+  final bool hasPlaybackError =
+      context.select<MediaPlayer, String?>((player) => player.error) != null;
+  final bool pictureInPictureEnabled = useAppStore().select(
+    context,
+    (state) => state.pictureInPicture,
+  );
+  final bool isPictureInPicture = usePlayerUiStore().select(
+    context,
+    (state) => state.isPictureInPicture,
+  );
+  final bool isShortVideoMode = usePlayerUiStore().select(
+    context,
+    (state) => state.isShortVideoMode,
+  );
+  final playQueue = usePlayQueueStore().select(
+    context,
+    (state) => state.playQueue,
+  );
+  final int currentIndex = usePlayQueueStore().select(
+    context,
+    (state) => state.currentIndex,
+  );
+  final FileItem? file = useMemoized(() {
+    final index = playQueue.indexWhere(
+      (element) => element.index == currentIndex,
+    );
+    return playQueue.isEmpty || index < 0 ? null : playQueue[index].file;
+  }, [playQueue, currentIndex]);
+
+  // 从"被我们自动暂停"回到前台时续播; 用户自己暂停不算。
+  final pausedByLifecycle = useRef(false);
 
   useEffect(() {
     if (appLifecycleState == null) return null;
@@ -28,6 +75,47 @@ void useAppLifecycle() {
       unawaited(context.read<MediaPlayer>().saveProgress());
     } catch (e) {
       logger('App lifecycle state error: $e');
+    }
+    return null;
+  }, [appLifecycleState]);
+
+  // 审计报告 🟡「Android 后台与锁屏继续出声」的最小修复（方案 A：只在应用内
+  // 播放）：非画中画的后台就暂停，回前台按原状态续播。音频焦点 / 媒体通知 /
+  // 前台服务属于方案 B，需要原生改动，本轮不做（见报告「待实测/暂缓」）。
+  useEffect(() {
+    if (!isAndroid || appLifecycleState == null) return null;
+
+    final bool autoPictureInPictureArmed = shouldArmAutoPictureInPicture(
+      enabled: pictureInPictureEnabled,
+      supported: PictureInPicture.isSupported,
+      isVideo: file?.type == ContentType.video,
+      isPlaying: isPlaying,
+      isShortVideoMode: isShortVideoMode,
+      hasError: hasPlaybackError,
+      // 弹层开着时原生也不会自动进小窗；此时离开应用同样应该暂停。
+      hasOverlay: !(ModalRoute.of(context)?.isCurrent ?? true),
+    );
+
+    if (shouldPauseOnBackground(
+      isAndroid: isAndroid,
+      lifecycle: appLifecycleState,
+      isInPictureInPicture: isPictureInPicture,
+      autoPictureInPictureArmed: autoPictureInPictureArmed,
+    )) {
+      final player = context.read<MediaPlayer>();
+      if (player.isPlaying) {
+        pausedByLifecycle.value = true;
+        unawaited(player.pause());
+        logger('Paused playback after the app moved to the background');
+      }
+    } else if (shouldResumeAfterBackground(
+      isAndroid: isAndroid,
+      lifecycle: appLifecycleState,
+      pausedByLifecycle: pausedByLifecycle.value,
+    )) {
+      pausedByLifecycle.value = false;
+      unawaited(context.read<MediaPlayer>().play());
+      logger('Resumed playback after the app returned to the foreground');
     }
     return null;
   }, [appLifecycleState]);
