@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+
 import 'package:media_kit/media_kit.dart' as media_kit;
 import 'package:media_kit_video/media_kit_video.dart' as media_kit_video;
 
@@ -14,6 +15,12 @@ class MediaPlayer {
   /// 最近一次装载 / 播放失败的原因 (null = 正常)。
   /// release 下 logger 是空操作, 没有这个字段用户只会看到黑屏。
   final String? error;
+
+  /// 错误原因的原始对象 (错误卡片据此显示一行短原因)。
+  final Object? errorDetail;
+
+  /// true = 运行期可恢复错误 (播放中断), false = 装载期致命错误 (播放失败)。
+  final bool errorIsRuntime;
 
   final Future<void> Function() saveProgress;
   final Future<void> Function() play;
@@ -39,6 +46,8 @@ class MediaPlayer {
     required this.width,
     required this.height,
     this.error,
+    this.errorDetail,
+    this.errorIsRuntime = false,
     required this.saveProgress,
     required this.play,
     required this.pause,
@@ -71,6 +80,8 @@ class MediaKitPlayer extends MediaPlayer {
     required super.width,
     required super.height,
     super.error,
+    super.errorDetail,
+    super.errorIsRuntime,
     required super.saveProgress,
     required super.play,
     required super.pause,

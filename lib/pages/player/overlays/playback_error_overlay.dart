@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:iris/utils/get_localizations.dart';
+import 'package:iris/utils/playback_error_reason.dart';
 
 /// 播放失败提示 (装载超时 / 解码失败 / 网络错误)。
 ///
@@ -9,14 +10,25 @@ class PlaybackErrorOverlay extends StatelessWidget {
     super.key,
     required this.onRetry,
     this.fileName,
+    this.errorDetail,
+    this.isRuntime = false,
   });
 
   final VoidCallback onRetry;
   final String? fileName;
 
+  /// 错误原始对象: 用于在卡片里显示一行可读原因 (空则只显示标题)。
+  final Object? errorDetail;
+
+  /// 运行期可恢复错误 (播放中断) 与装载期致命错误的标题不同。
+  final bool isRuntime;
+
   @override
   Widget build(BuildContext context) {
     final t = getLocalizations(context);
+    final String? reason = errorDetail == null
+        ? null
+        : playbackErrorReasonText(t, classifyPlaybackError(errorDetail));
 
     return Center(
       child: Material(
@@ -34,7 +46,7 @@ class PlaybackErrorOverlay extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               Text(
-                t.playback_failed,
+                isRuntime ? t.playback_interrupted : t.playback_failed,
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 15,
@@ -53,6 +65,23 @@ class PlaybackErrorOverlay extends StatelessWidget {
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: Colors.white54,
+                      fontSize: 12,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
+                ),
+              ],
+              if (reason != null) ...[
+                const SizedBox(height: 4),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 360),
+                  child: Text(
+                    reason,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white70,
                       fontSize: 12,
                       decoration: TextDecoration.none,
                     ),

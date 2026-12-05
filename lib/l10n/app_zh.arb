@@ -188,5 +188,13 @@
     }
   },
   "webdav_http_warning": "HTTP 会以明文发送用户名和密码。仅在可信网络中继续。",
-  "webdav_http_acknowledge": "我已了解并允许未加密的 HTTP 连接"
+  "webdav_http_acknowledge": "我已了解并允许未加密的 HTTP 连接",
+  "playback_interrupted": "播放中断",
+  "playback_error_timeout": "网络超时，请检查网络或存储连接",
+  "playback_error_connection_changed": "连接配置已变更，请重新打开或检查存储设置",
+  "playback_error_file_missing": "文件不存在或无法读取",
+  "playback_error_certificate": "服务器证书无效或不受信任",
+  "playback_error_network": "网络连接失败",
+  "playback_error_decode": "解码失败或格式不受支持",
+  "playback_error_unknown": "未知错误"
 }

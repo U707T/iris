@@ -188,5 +188,13 @@
     }
   },
   "webdav_http_warning": "HTTP sends your username and password without encryption. Only continue on a trusted network.",
-  "webdav_http_acknowledge": "I understand and allow an unencrypted HTTP connection"
+  "webdav_http_acknowledge": "I understand and allow an unencrypted HTTP connection",
+  "playback_interrupted": "Playback interrupted",
+  "playback_error_timeout": "Network timed out. Check the connection or storage.",
+  "playback_error_connection_changed": "The connection settings changed. Reopen the file or check the storage configuration.",
+  "playback_error_file_missing": "File not found or unreadable.",
+  "playback_error_certificate": "The server certificate is invalid or untrusted.",
+  "playback_error_network": "Network connection failed.",
+  "playback_error_decode": "Decoding failed or the format is unsupported.",
+  "playback_error_unknown": "Unknown error."
 }

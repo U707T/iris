@@ -154,4 +154,48 @@ void main() {
       await errors.close();
     },
   );
+
+  test('装载失败暴露为 loadError (致命)，不污染 runtimeError', () async {
+    final errors = StreamController<String>.broadcast();
+    final session = PlaybackLoadSession();
+    await session.load(
+      identity: 'file',
+      errors: errors.stream,
+      ready: () async {},
+      open: () async => throw StateError('config changed'),
+      firstFrame: () async {},
+      shouldPlay: () => true,
+      play: () async {},
+    );
+
+    expect(session.loadError, isA<StateError>());
+    expect(session.runtimeError, isNull);
+    expect(session.error, contains('config changed'));
+    // 失败装载不能被当成"已就绪", 否则续播 / 自动连播会落到未装载的媒体上。
+    expect(session.loadedIdentity, isNull);
+    session.dispose();
+    await errors.close();
+  });
+
+  test('运行期错误暴露为 runtimeError，loadError 保持为空', () async {
+    final errors = StreamController<String>.broadcast(sync: true);
+    final session = PlaybackLoadSession();
+    await session.load(
+      identity: 'file',
+      errors: errors.stream,
+      ready: () async {},
+      open: () async {},
+      firstFrame: () async {},
+      shouldPlay: () => false,
+      play: () async {},
+    );
+    expect(session.loadedIdentity, 'file');
+
+    errors.add('network disconnected');
+    expect(session.runtimeError, 'network disconnected');
+    expect(session.loadError, isNull);
+    expect(session.hasError, isTrue);
+    session.dispose();
+    await errors.close();
+  });
 }

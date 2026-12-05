@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -42,30 +43,51 @@ class Player extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final width = context.select<MediaPlayer, double>((player) => player.width);
-    final height =
-        context.select<MediaPlayer, double>((player) => player.height);
+    final height = context.select<MediaPlayer, double>(
+      (player) => player.height,
+    );
 
     useAppLifecycle();
 
     final cover = useCover();
 
     final fit = useAppStore().select(context, (state) => state.fit);
-    final bool autoHideControls =
-        useAppStore().select(context, (state) => state.autoHideControls);
-    final int controlHideDelaySeconds =
-        useAppStore().select(context, (state) => state.controlHideDelaySeconds);
-    final isShortVideoMode =
-        usePlayerUiStore().select(context, (state) => state.isShortVideoMode);
-    final isPictureInPicture =
-        usePlayerUiStore().select(context, (state) => state.isPictureInPicture);
-    final isSeeking =
-        usePlayerUiStore().select(context, (state) => state.isSeeking);
-    final isHovering =
-        usePlayerUiStore().select(context, (state) => state.isHovering);
-    final isPlaying =
-        context.select<MediaPlayer, bool>((player) => player.isPlaying);
-    final playbackError =
-        context.select<MediaPlayer, String?>((player) => player.error);
+    final bool autoHideControls = useAppStore().select(
+      context,
+      (state) => state.autoHideControls,
+    );
+    final int controlHideDelaySeconds = useAppStore().select(
+      context,
+      (state) => state.controlHideDelaySeconds,
+    );
+    final isShortVideoMode = usePlayerUiStore().select(
+      context,
+      (state) => state.isShortVideoMode,
+    );
+    final isPictureInPicture = usePlayerUiStore().select(
+      context,
+      (state) => state.isPictureInPicture,
+    );
+    final isSeeking = usePlayerUiStore().select(
+      context,
+      (state) => state.isSeeking,
+    );
+    final isHovering = usePlayerUiStore().select(
+      context,
+      (state) => state.isHovering,
+    );
+    final isPlaying = context.select<MediaPlayer, bool>(
+      (player) => player.isPlaying,
+    );
+    final playbackError = context.select<MediaPlayer, String?>(
+      (player) => player.error,
+    );
+    final playbackErrorDetail = context.select<MediaPlayer, Object?>(
+      (player) => player.errorDetail,
+    );
+    final playbackErrorIsRuntime = context.select<MediaPlayer, bool>(
+      (player) => player.errorIsRuntime,
+    );
 
     // 弹层 / 菜单 / 对话框盖在播放器上时, 本页不再是 current route。
     // 用它统一判断「现在有东西压在控制栏上面」: 一处覆盖所有入口
@@ -73,28 +95,35 @@ class Player extends HookWidget {
     // 不再靠每个按钮自己记得先置 isHovering。
     final bool isRouteCurrent = ModalRoute.of(context)?.isCurrent ?? true;
 
-    final playQueue =
-        usePlayQueueStore().select(context, (state) => state.playQueue);
-    final currentIndex =
-        usePlayQueueStore().select(context, (state) => state.currentIndex);
+    final playQueue = usePlayQueueStore().select(
+      context,
+      (state) => state.playQueue,
+    );
+    final currentIndex = usePlayQueueStore().select(
+      context,
+      (state) => state.currentIndex,
+    );
 
     final int currentPlayIndex = useMemoized(
-        () => playQueue.indexWhere((element) => element.index == currentIndex),
-        [playQueue, currentIndex]);
+      () => playQueue.indexWhere((element) => element.index == currentIndex),
+      [playQueue, currentIndex],
+    );
 
     final FileItem? file = useMemoized(
-        () => playQueue.isEmpty || currentPlayIndex < 0
-            ? null
-            : playQueue[currentPlayIndex].file,
-        [playQueue, currentPlayIndex]);
+      () => playQueue.isEmpty || currentPlayIndex < 0
+          ? null
+          : playQueue[currentPlayIndex].file,
+      [playQueue, currentPlayIndex],
+    );
 
     final title = useMemoized(
-        () => file != null
-            ? playQueue.length > 1
+      () => file != null
+          ? playQueue.length > 1
                 ? '[${currentPlayIndex + 1}/${playQueue.length}] ${file.name}'
                 : file.name
-            : INFO.title,
-        [file, currentPlayIndex, playQueue]);
+          : INFO.title,
+      [file, currentPlayIndex, playQueue],
+    );
 
     // 画中画: 平台状态镜像 + Android 自动进入的武装 / 解除。
     // 必须放在 file 之后 —— 条件是"当前这条是不是视频"。
@@ -123,27 +152,30 @@ class Player extends HookWidget {
     final bool autoHideEligible =
         isPlaying && file?.type == ContentType.video && playbackError == null;
 
-    useEffect(() {
-      controlsAutoHide
-        ..delay = Duration(seconds: controlHideDelaySeconds)
-        ..enabled = autoHideControls
-        ..playing = autoHideEligible
-        ..seeking = isSeeking
-        ..hovering = isHovering
-        ..overlayOpen = !isRouteCurrent
-        ..active = !isShortVideoMode
-        ..sync();
-      return;
-    }, [
-      controlsAutoHide,
-      autoHideControls,
-      controlHideDelaySeconds,
-      autoHideEligible,
-      isSeeking,
-      isHovering,
-      isRouteCurrent,
-      isShortVideoMode,
-    ]);
+    useEffect(
+      () {
+        controlsAutoHide
+          ..delay = Duration(seconds: controlHideDelaySeconds)
+          ..enabled = autoHideControls
+          ..playing = autoHideEligible
+          ..seeking = isSeeking
+          ..hovering = isHovering
+          ..overlayOpen = !isRouteCurrent
+          ..active = !isShortVideoMode
+          ..sync();
+        return;
+      },
+      [
+        controlsAutoHide,
+        autoHideControls,
+        controlHideDelaySeconds,
+        autoHideEligible,
+        isSeeking,
+        isHovering,
+        isRouteCurrent,
+        isShortVideoMode,
+      ],
+    );
 
     useEffect(() {
       return controlsAutoHide.dispose;
@@ -181,7 +213,10 @@ class Player extends HookWidget {
     final wasPlaying = useRef(isPlaying);
     useEffect(() {
       final pausedBySeek = isSeeking || seekHub.preview.value != null;
-      if (wasPlaying.value && !isPlaying && !isShortVideoMode && !pausedBySeek) {
+      if (wasPlaying.value &&
+          !isPlaying &&
+          !isShortVideoMode &&
+          !pausedBySeek) {
         showControl();
       }
       wasPlaying.value = isPlaying;
@@ -261,8 +296,9 @@ class Player extends HookWidget {
       return;
     }, [title]);
 
-    final Size windowSize = useMemoized(
-        () => MediaQuery.sizeOf(context), [MediaQuery.sizeOf(context)]);
+    final Size windowSize = useMemoized(() => MediaQuery.sizeOf(context), [
+      MediaQuery.sizeOf(context),
+    ]);
 
     final scaleFactor = useMemoized(
       () => View.of(context).physicalSize.width / windowSize.width,
@@ -278,20 +314,22 @@ class Player extends HookWidget {
     }, [fit, windowSize, width, height, scaleFactor]);
 
     final videoViewOffset = useMemoized(
-        () => fit == BoxFit.none
-            ? Offset(
-                (windowSize.width - videoViewSize.width) / 2,
-                (windowSize.height - videoViewSize.height) / 2,
-              )
-            : Offset(0, 0),
-        [fit, windowSize, videoViewSize]);
+      () => fit == BoxFit.none
+          ? Offset(
+              (windowSize.width - videoViewSize.width) / 2,
+              (windowSize.height - videoViewSize.height) / 2,
+            )
+          : Offset(0, 0),
+      [fit, windowSize, videoViewSize],
+    );
 
     return DropTarget(
       onDragDone: (details) async {
         // 直接用拖入列表建队列 (跨目录拖入不再丢文件,
         // currentIndex 也不会指向被过滤掉的条目)
-        final playQueue =
-            buildDropPlayQueue(details.files.map((file) => file.path));
+        final playQueue = buildDropPlayQueue(
+          details.files.map((file) => file.path),
+        );
         if (playQueue == null || playQueue.playQueue.isEmpty) return;
 
         useAppStore().updateAutoPlay(true);
@@ -313,9 +351,7 @@ class Player extends HookWidget {
             children: [
               if (isShortVideoMode)
                 // 短视频模式 (类抖音竖向信息流)
-                const Positioned.fill(
-                  child: ShortVideoView(),
-                )
+                const Positioned.fill(child: ShortVideoView())
               else ...[
                 // Video
                 Positioned(
@@ -323,29 +359,19 @@ class Player extends HookWidget {
                   top: videoViewOffset.dy,
                   width: videoViewSize.width,
                   height: videoViewSize.height,
-                  child: VideoView(
-                    key: ValueKey(file?.uri),
-                    fit: fit,
-                  ),
+                  child: VideoView(key: ValueKey(file?.uri), fit: fit),
                 ),
                 if (!isPictureInPicture)
                   Positioned.fill(
-                    child: MinimalProgressOverlay(
-                      title: title,
-                      file: file,
-                    ),
+                    child: MinimalProgressOverlay(title: title, file: file),
                   ),
                 // Audio
                 if (file?.type == ContentType.audio)
-                  Positioned.fill(
-                    child: Audio(cover: cover),
-                  ),
+                  Positioned.fill(child: Audio(cover: cover)),
                 // 小窗里换成最小交互层: 手势层那套双击快进 / 滑动 seek /
                 // 长按倍速在一块 240dp 的画面里既点不准也没有意义。
                 if (isPictureInPicture)
-                  const Positioned.fill(
-                    child: PictureInPictureOverlay(),
-                  )
+                  const Positioned.fill(child: PictureInPictureOverlay())
                 // 没有媒体时连手势层都不装: 空屏上的双击 / 横滑只会落到
                 // 一个空的播放器上, 既没有反馈也不该有反馈。
                 else if (file != null)
@@ -357,20 +383,19 @@ class Player extends HookWidget {
                     ),
                   ),
                 // 没有媒体: 空状态自己带操作, 不再显示一条空控制栏
-                if (file == null)
-                  const Positioned.fill(child: EmptyPlayer()),
+                if (file == null) const Positioned.fill(child: EmptyPlayer()),
               ],
               // 快进 / 快退提示 (双击步长 + 拖动读数): 两个模式共用同一份,
               // 放在分支之外, 主窗口与短视频模式的视觉/文案完全一致。
               if (!isPictureInPicture)
-                Positioned.fill(
-                  child: SeekHudOverlay(controller: seekHub.hud),
-                ),
+                Positioned.fill(child: SeekHudOverlay(controller: seekHub.hud)),
               // 播放统计 OSD (短视频模式没有统计源, 不显示, 免得开出一个空面板)
               if (!isShortVideoMode &&
                   !isPictureInPicture &&
-                  usePlayerUiStore()
-                      .select(context, (state) => state.isShowStats))
+                  usePlayerUiStore().select(
+                    context,
+                    (state) => state.isShowStats,
+                  ))
                 const StatsOverlay(),
               // 退出确认提示 (Android 返回键二次确认)
               if (isExitConfirm.value && !isPictureInPicture)
@@ -409,10 +434,14 @@ class Player extends HookWidget {
                   ),
                 ),
               // 播放失败提示 (装载超时 / 解码失败 / 网络错误)
-              if (!isShortVideoMode && !isPictureInPicture && playbackError != null)
+              if (!isShortVideoMode &&
+                  !isPictureInPicture &&
+                  playbackError != null)
                 Positioned.fill(
                   child: PlaybackErrorOverlay(
                     fileName: file?.name,
+                    errorDetail: playbackErrorDetail,
+                    isRuntime: playbackErrorIsRuntime,
                     onRetry: () => context.read<MediaPlayer>().play(),
                   ),
                 ),

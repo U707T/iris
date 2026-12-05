@@ -38,7 +38,22 @@ class PlaybackLoadSession extends ChangeNotifier {
   bool _alive = true;
   StreamSubscription<String>? _errors;
   bool initializing = false;
-  String? error;
+
+  /// 装载期错误 (ready / open / 首帧 / play 失败): 致命, 重试需要整段重开。
+  Object? loadError;
+
+  /// 运行期错误 (后端 error 流): 可恢复, 不要求重新 open, 位置/进度仍然有效。
+  String? runtimeError;
+
+  bool get hasError => loadError != null || runtimeError != null;
+
+  /// 当前装载代际: 自动重试前用它确认"还是同一次装载、没有被换片作废"。
+  int get generation => _generation;
+
+  bool get isAlive => _alive;
+
+  /// 兼容旧调用: 是否有错误 / 错误文本。
+  String? get error => loadError?.toString() ?? runtimeError;
 
   /// Identity of the last successfully loaded entry; invalidation clears it.
   Object? loadedIdentity;
@@ -49,7 +64,8 @@ class PlaybackLoadSession extends ChangeNotifier {
     _errors = null;
     if (subscription != null) unawaited(subscription.cancel());
     initializing = false;
-    error = null;
+    loadError = null;
+    runtimeError = null;
     loadedIdentity = null;
   }
 
@@ -67,14 +83,17 @@ class PlaybackLoadSession extends ChangeNotifier {
     final generation = _generation;
     bool current() => _alive && generation == _generation;
     initializing = true;
-    error = null;
+    loadError = null;
+    runtimeError = null;
     notifyListeners();
     try {
       await ready();
       if (!current()) return;
       _errors = errors.listen((message) {
         if (!current()) return;
-        error = message;
+        // 运行期错误: 保留 loadedIdentity/进度, 界面显示「播放中断」而不是
+        // 「播放失败」; 用户点重试仍可整段重开。
+        runtimeError = message;
         initializing = false;
         // A failed load must not resume after its first-frame wait completes.
         _generation++;
@@ -87,10 +106,10 @@ class PlaybackLoadSession extends ChangeNotifier {
       if (!current()) return;
       if (shouldPlay()) await play();
     } catch (e) {
-      if (current()) error = e.toString();
+      if (current()) loadError = e;
     } finally {
       if (current()) {
-        loadedIdentity = error == null ? identity : null;
+        loadedIdentity = hasError ? null : identity;
         initializing = false;
         notifyListeners();
       }
