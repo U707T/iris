@@ -5,12 +5,15 @@ import 'package:android_x_storage/android_x_storage.dart';
 import 'package:disks_desktop/disks_desktop.dart';
 import 'package:drives_windows/drives_windows.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:material_ui/material_ui.dart';
 import 'package:iris/models/storages/directory_scan.dart';
 import 'package:iris/models/storages/storage.dart';
+import 'package:iris/models/store/app_state.dart';
 import 'package:iris/models/store/play_queue_state.dart';
 import 'package:iris/store/use_app_store.dart';
 import 'package:iris/store/use_play_queue_store.dart';
+import 'package:iris/utils/background_isolate.dart';
 import 'package:iris/utils/files_sort.dart';
 import 'package:iris/utils/get_localizations.dart';
 import 'package:iris/utils/logger.dart';
@@ -21,60 +24,90 @@ import 'package:iris/models/file.dart';
 import 'package:iris/utils/check_content_type.dart';
 import 'package:saf_util/saf_util.dart';
 
-Future<List<LocalStorage>> getLocalStorages(BuildContext context) async {
+/// 本地存储发现结果的模块级缓存（见 [getLocalStorages]）。
+Future<List<LocalStorage>>? _localStoragesCache;
+DateTime? _localStoragesCachedAt;
+
+/// 成功结果缓存 60 秒：启动路径与三个弹层各调一次，Windows 上每次都要查
+/// 全部盘符的卷信息，不可达的网络盘会让调用卡住几十秒。
+const Duration _localStoragesCacheTtl = Duration(seconds: 60);
+
+/// 后台枚举的整体上限。超过就放弃本轮（不缓存空结果，下次再试）。
+const Duration _localStoragesDiscoveryTimeout = Duration(seconds: 10);
+
+/// 发现运行时可见的本地/网络存储。
+///
+/// **不能在 UI 线程同步枚举**：Windows 分支在任何 `await` 之前就同步调用
+/// `DrivesWindows().getDrives()` 与 `getNetworkShortcuts()`（同步 Win32 FFI），
+/// 已映射但当前不可达的网络盘要等网络重定向器超时才返回，首帧会被直接卡住。
+/// 现在枚举在后台 isolate 执行并有整体超时，成功结果做模块级缓存；
+/// 超时/失败返回空列表且不缓存，下一次打开存储面板会重试。
+Future<List<LocalStorage>> getLocalStorages(BuildContext context) {
+  if (!isDesktop && !isAndroid) {
+    return Future.value(const <LocalStorage>[]);
+  }
+
+  final cached = _localStoragesCache;
+  final cachedAt = _localStoragesCachedAt;
+  if (cached != null &&
+      cachedAt != null &&
+      DateTime.now().difference(cachedAt) < _localStoragesCacheTtl) {
+    return cached;
+  }
+
   final t = getLocalizations(context);
-  if (isDesktop) {
-    List<LocalStorage> storages = [];
-
-    if (isWindows) {
-      final drivesWindows = DrivesWindows();
-      final drives = drivesWindows.getDrives();
-      final networkShortcuts = drivesWindows.getNetworkShortcuts();
-
-      for (var drive in drives) {
-        if (drive.type == DriveType.noRootDirectory) continue;
-
-        final type = drive.type == DriveType.network
-            ? StorageType.network
-            : StorageType.internal;
-        final name = drive.volumeLabel != null
-            ? '${drive.volumeLabel} (${drive.name})'
-            : '${drive.type == DriveType.network ? t.network_storage : t.local_storage} (${drive.name})';
-        final root = drive.root.replaceAll('\\', '');
-
-        final storage = LocalStorage(type: type, name: name, basePath: [root]);
-
-        storages.add(storage);
-      }
-
-      for (var shortcut in networkShortcuts) {
-        if (shortcut.target == null) continue;
-        final storage = LocalStorage(
-          type: StorageType.network,
-          name: shortcut.name,
-          basePath: [shortcut.target!],
-        );
-
-        storages.add(storage);
-      }
-    } else {
-      final repository = DisksRepository();
-      final disks = await repository.query;
-
-      for (var disk in disks) {
-        for (var mountpoint in disk.mountpoints) {
-          final storage = LocalStorage(
-            type: StorageType.internal,
-            name:
-                '${t.local_storage} (${mountpoint.path.replaceAll('\\', '')})',
-            basePath: [mountpoint.path.replaceAll('\\', '')],
-          );
-
-          storages.add(storage);
+  late final Future<List<LocalStorage>> future;
+  future =
+      _discoverLocalStorages(
+        networkStorageLabel: t.network_storage,
+        localStorageLabel: t.local_storage,
+        usbStorageLabel: t.usb_storage,
+      ).then((storages) {
+        if (storages != null) return storages;
+        // 枚举超时 / 失败：清掉缓存让下一次调用重试，而不是把空列表缓存一分钟。
+        if (identical(_localStoragesCache, future)) {
+          _localStoragesCache = null;
+          _localStoragesCachedAt = null;
         }
-      }
+        return const <LocalStorage>[];
+      });
+  _localStoragesCache = future;
+  _localStoragesCachedAt = DateTime.now();
+  return future;
+}
+
+/// 返回 null 表示后台枚举超时 / 失败（调用方不要缓存这个结果）。
+Future<List<LocalStorage>?> _discoverLocalStorages({
+  required String networkStorageLabel,
+  required String localStorageLabel,
+  required String usbStorageLabel,
+}) async {
+  if (isDesktop) {
+    if (isWindows) {
+      return runInBackground(
+        () => discoverWindowsLocalStorages(
+          networkStorageLabel: networkStorageLabel,
+          localStorageLabel: localStorageLabel,
+        ),
+        timeout: _localStoragesDiscoveryTimeout,
+      );
     }
 
+    final repository = DisksRepository();
+    final disks = await repository.query;
+    final storages = <LocalStorage>[];
+    for (var disk in disks) {
+      for (var mountpoint in disk.mountpoints) {
+        storages.add(
+          LocalStorage(
+            type: StorageType.internal,
+            name:
+                '$localStorageLabel (${mountpoint.path.replaceAll('\\', '')})',
+            basePath: [mountpoint.path.replaceAll('\\', '')],
+          ),
+        );
+      }
+    }
     return storages;
   } else if (isAndroid) {
     final androidXStorage = AndroidXStorage();
@@ -97,44 +130,101 @@ Future<List<LocalStorage>> getLocalStorages(BuildContext context) async {
       return <String?>[];
     });
 
-    List<LocalStorage> storages = [];
+    final storages = <LocalStorage>[];
 
     if (external != null) {
-      final storage = LocalStorage(
-        type: StorageType.internal,
-        name: t.local_storage,
-        basePath: [external],
+      storages.add(
+        LocalStorage(
+          type: StorageType.internal,
+          name: localStorageLabel,
+          basePath: [external],
+        ),
       );
-
-      storages.add(storage);
     }
 
     if (sdcard != null) {
-      final storage = LocalStorage(
-        type: StorageType.sdcard,
-        name: 'SD Card',
-        basePath: [sdcard],
+      storages.add(
+        LocalStorage(
+          type: StorageType.sdcard,
+          name: 'SD Card',
+          basePath: [sdcard],
+        ),
       );
-
-      storages.add(storage);
     }
 
     for (var usb in usbs) {
       if (usb != null) {
-        final storage = LocalStorage(
-          type: StorageType.usb,
-          name: t.usb_storage,
-          basePath: [usb],
+        storages.add(
+          LocalStorage(
+            type: StorageType.usb,
+            name: usbStorageLabel,
+            basePath: [usb],
+          ),
         );
-
-        storages.add(storage);
       }
     }
 
     return storages;
   }
-  return [];
+  return const <LocalStorage>[];
 }
+
+/// 供后台 isolate 调用：**不能**碰 BuildContext / 平台通道，
+/// 只用同步 Win32 FFI（FFI 在后台 isolate 可用）。
+List<LocalStorage> discoverWindowsLocalStorages({
+  required String networkStorageLabel,
+  required String localStorageLabel,
+}) {
+  final storages = <LocalStorage>[];
+  final drivesWindows = DrivesWindows();
+  final drives = drivesWindows.getDrives();
+  final networkShortcuts = drivesWindows.getNetworkShortcuts();
+
+  for (final drive in drives) {
+    if (drive.type == DriveType.noRootDirectory) continue;
+
+    final type = drive.type == DriveType.network
+        ? StorageType.network
+        : StorageType.internal;
+    final name = drive.volumeLabel != null
+        ? '${drive.volumeLabel} (${drive.name})'
+        : '${drive.type == DriveType.network ? networkStorageLabel : localStorageLabel} (${drive.name})';
+    final root = drive.root.replaceAll('\\', '');
+
+    storages.add(LocalStorage(type: type, name: name, basePath: [root]));
+  }
+
+  for (final shortcut in networkShortcuts) {
+    if (shortcut.target == null) continue;
+    storages.add(
+      LocalStorage(
+        type: StorageType.network,
+        name: shortcut.name,
+        basePath: [shortcut.target!],
+      ),
+    );
+  }
+
+  return storages;
+}
+
+/// 供后台 isolate 调用的目录扫描请求。
+class _LocalPlayQueueScan {
+  const _LocalPlayQueueScan({
+    required this.filePath,
+    required this.sortBy,
+    required this.sortOrder,
+    required this.folderFirst,
+  });
+
+  final String filePath;
+  final SortBy sortBy;
+  final SortOrder sortOrder;
+  final bool folderFirst;
+}
+
+/// 目录回扫的整体上限：网络盘休眠时同步目录列举可能几分钟不返回。
+const Duration _localPlayQueueScanTimeout = Duration(seconds: 4);
 
 Future<PlayQueueState?> getLocalPlayQueue(String filePath) async {
   // 相对路径（终端里 `iris movie.mp4`）先解析成绝对路径:
@@ -146,8 +236,27 @@ Future<PlayQueueState?> getLocalPlayQueue(String filePath) async {
     return null;
   }
 
-  final convedPath = pathConv(resolvedPath);
+  final appState = useAppStore().state;
+  final scanned = await runInBackground(
+    () => scanLocalPlayQueue(
+      _LocalPlayQueueScan(
+        filePath: resolvedPath,
+        sortBy: appState.sortBy,
+        sortOrder: appState.sortOrder,
+        folderFirst: appState.folderFirst,
+      ),
+    ),
+    timeout: _localPlayQueueScanTimeout,
+  );
 
+  // 目录回扫超时（休眠的网络盘 / 拔掉的外置盘仍留在盘符表里）：先把目标
+  // 文件本身入队，保证"双击文件打开"能开始播放，而不是停在空播放页。
+  return scanned ?? singleFilePlayQueue(resolvedPath, type);
+}
+
+/// 供后台 isolate 调用：目录枚举 + 排序 + 选中目标文件。**不碰**全局 store。
+Future<PlayQueueState?> scanLocalPlayQueue(_LocalPlayQueueScan request) async {
+  final convedPath = pathConv(request.filePath);
   final dirPath = convedPath.sublist(0, convedPath.length - 1);
   final files = await LocalStorage(
     type: StorageType.internal,
@@ -158,9 +267,9 @@ Future<PlayQueueState?> getLocalPlayQueue(String filePath) async {
     files: files,
     // 跟文件浏览器用同一套排序: 否则"按修改时间/大小"排序的目录,
     // 从 picker / 拖放 / 命令行打开后, 下一条会按文件名跳。
-    sortBy: useAppStore().state.sortBy,
-    sortOrder: useAppStore().state.sortOrder,
-    folderFirst: useAppStore().state.folderFirst,
+    sortBy: request.sortBy,
+    sortOrder: request.sortOrder,
+    folderFirst: request.folderFirst,
   );
   final List<FileItem> filteredFiles = sortedFiles
       .where(
@@ -175,13 +284,35 @@ Future<PlayQueueState?> getLocalPlayQueue(String filePath) async {
       .toList();
 
   final clickedIndex = filteredFiles.indexWhere(
-    (file) => file.uri == resolvedPath,
+    (file) => file.uri == request.filePath,
   );
 
   final index = clickedIndex < 0 ? 0 : clickedIndex;
   return PlayQueueState(
     playQueue: playQueue,
     currentIndex: index < 0 || index >= playQueue.length ? 0 : index,
+  );
+}
+
+/// 目录回扫不可用时的降级队列：只把目标文件本身入队。
+@visibleForTesting
+PlayQueueState singleFilePlayQueue(String filePath, ContentType type) {
+  final segments = pathConv(filePath);
+  return PlayQueueState(
+    playQueue: [
+      PlayQueueItem(
+        file: FileItem(
+          storageId: localStorageId,
+          storageType: StorageType.internal,
+          name: segments.isEmpty ? filePath : segments.last,
+          uri: filePath,
+          path: segments,
+          type: type,
+        ),
+        index: 0,
+      ),
+    ],
+    currentIndex: 0,
   );
 }
 

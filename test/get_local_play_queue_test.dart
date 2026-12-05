@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:iris/models/file.dart';
+import 'package:iris/models/storages/storage.dart';
 import 'package:iris/models/storages/local.dart';
 
 /// 从命令行 / 关联打开时可能是相对路径（`iris movie.mp4`）。
@@ -44,5 +46,17 @@ void main() {
 
   test('非媒体文件返回 null', () async {
     expect(await getLocalPlayQueue('note.txt'), isNull);
+  });
+
+  test('目录回扫不可用时降级为"只把目标文件入队"', () {
+    final queue = singleFilePlayQueue('/media/movies/A.mkv', ContentType.video);
+
+    expect(queue.currentIndex, 0);
+    expect(queue.playQueue, hasLength(1));
+    final file = queue.playQueue.single.file;
+    expect(file.uri, '/media/movies/A.mkv');
+    expect(file.name, 'A.mkv');
+    expect(file.type, ContentType.video);
+    expect(file.storageId, localStorageId);
   });
 }
