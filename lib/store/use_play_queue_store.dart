@@ -74,6 +74,7 @@ class PlayQueueStore extends PersistentStore<PlayQueueState> {
 
   Future<void> add(List<FileItem> files) async {
     if (!isLoaded) await ready;
+    if (files.isEmpty) return;
     final int maxIndex = state.playQueue.isEmpty
         ? -1
         : state.playQueue.map((e) => e.index).reduce(max);
@@ -88,7 +89,22 @@ class PlayQueueStore extends PersistentStore<PlayQueueState> {
         )
         .toList();
 
-    set(state.copyWith(playQueue: [...state.playQueue, ...playQueue]));
+    // 「停止」态（Ctrl+C 关闭当前媒体后 currentIndex = -1，队列保留）下再
+    // 「加入播放队列」时，界面原本会一直停在空态、看起来像点了没反应。
+    // 这里让队列里不再有当前项时选中本次新增的第一条：只是选中并显示，
+    // 是否立即播放沿用 AppState.autoPlay（Ctrl+C 已置 false）。
+    final int selectedIndex =
+        state.playQueue.indexWhere((item) => item.index == state.currentIndex) <
+            0
+        ? startIndex
+        : state.currentIndex;
+
+    set(
+      state.copyWith(
+        playQueue: [...state.playQueue, ...playQueue],
+        currentIndex: selectedIndex,
+      ),
+    );
     await _saveQueue();
   }
 
