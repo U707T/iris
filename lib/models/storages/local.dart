@@ -5,7 +5,6 @@ import 'package:android_x_storage/android_x_storage.dart';
 import 'package:disks_desktop/disks_desktop.dart';
 import 'package:drives_windows/drives_windows.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:material_ui/material_ui.dart';
 import 'package:iris/models/storages/directory_scan.dart';
 import 'package:iris/models/storages/storage.dart';
@@ -238,7 +237,7 @@ Future<PlayQueueState?> getLocalPlayQueue(String filePath) async {
 
   final appState = useAppStore().state;
   final scanned = await runInBackground(
-    () => scanLocalPlayQueue(
+    () => _scanLocalPlayQueue(
       _LocalPlayQueueScan(
         filePath: resolvedPath,
         sortBy: appState.sortBy,
@@ -255,7 +254,7 @@ Future<PlayQueueState?> getLocalPlayQueue(String filePath) async {
 }
 
 /// 供后台 isolate 调用：目录枚举 + 排序 + 选中目标文件。**不碰**全局 store。
-Future<PlayQueueState?> scanLocalPlayQueue(_LocalPlayQueueScan request) async {
+Future<PlayQueueState?> _scanLocalPlayQueue(_LocalPlayQueueScan request) async {
   final convedPath = pathConv(request.filePath);
   final dirPath = convedPath.sublist(0, convedPath.length - 1);
   final files = await LocalStorage(

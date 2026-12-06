@@ -132,8 +132,9 @@ PlayerEngine usePlayerEngine(BuildContext context) {
               .timeout(networkSource ? networkOpenTimeout : localOpenTimeout);
         },
         firstFrame: () async {
-          if (file.type == ContentType.video)
+          if (file.type == ContentType.video) {
             await waitForFirstFrame(controller);
+          }
         },
         shouldPlay: () => useAppStore().state.autoPlay,
         play: player.play,
