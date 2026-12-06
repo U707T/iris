@@ -35,7 +35,12 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
+                <category android:name="android.intent.category.OPENABLE" />
+                <!-- 2.8.6 起应用内/Intent 打开的音频不再被当成视频（fileItemFromUri 按名字推断），
+                     但此前清单只声明了 video/*，其它应用的「打开方式」里音频根本不可达。
+                     补上 audio/* 让文件管理器里的 mp3/flac 也能进来；代码侧无需改动。 -->
                 <data android:mimeType="video/*" />
+                <data android:mimeType="audio/*" />
             </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.
