@@ -94,7 +94,7 @@ void main() {
       queuePersistence.lastSaveError = diskError;
       await tester.pump(const Duration(milliseconds: 500));
       expect(builds, 2);
-      expect(health.failedStores.single.label, '播放队列');
+      expect(health.failedStores.single.kind, PersistenceStoreKind.playQueue);
       expect(health.failedStores.single.error, same(diskError));
       for (var i = 0; i < 3; i++) {
         await tester.pump(const Duration(milliseconds: 500));
@@ -112,15 +112,15 @@ void main() {
       storagePersistence.lastSaveError = diskError;
       await tester.pump(const Duration(milliseconds: 500));
       expect(builds, 4);
-      expect(health.failedStores.single.label, '存储 / 收藏');
+      expect(health.failedStores.single.kind, PersistenceStoreKind.storage);
       appPersistence.lastSaveError = diskError;
       historyPersistence.lastSaveError = diskError;
       await tester.pump(const Duration(milliseconds: 500));
       expect(builds, 5);
-      expect(health.failedStores.map((failure) => failure.label), [
-        '设置',
-        '历史',
-        '存储 / 收藏',
+      expect(health.failedStores.map((failure) => failure.kind), [
+        PersistenceStoreKind.settings,
+        PersistenceStoreKind.history,
+        PersistenceStoreKind.storage,
       ]);
 
       storagePersistence.lastSaveError = null;

@@ -196,5 +196,63 @@
   "playback_error_certificate": "The server certificate is invalid or untrusted.",
   "playback_error_network": "Network connection failed.",
   "playback_error_decode": "Decoding failed or the format is unsupported.",
-  "playback_error_unknown": "Unknown error."
+  "playback_error_unknown": "Unknown error.",
+  "persistence_banner": "Local state failed to load or save: changes may not be kept. The original files were not deleted; see Settings → About for details and recovery.",
+  "persistence_about_heading": "Local state failed to load or save: changes may not be kept. The original files were not deleted.",
+  "persistence_reset_title": "Keep the corrupt copy and reset?",
+  "persistence_reset_archivable": "The raw JSON for \"{label}\" will be renamed to .corrupt-<timestamp>, then cleared and replaced with the default state. You can restore it manually from the app data directory.",
+  "@persistence_reset_archivable": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "persistence_reset_secure": "This item is kept in the system secure storage, so its raw ciphertext cannot be exported or backed up. Resetting deletes ALL storage connections and favorites (WebDAV passwords must be entered again); other settings are kept.",
+  "persistence_reset_confirm": "Keep corrupt copy and reset",
+  "persistence_reset_result_archived": "{label} was reset. Corrupt copy kept:\n{paths}",
+  "@persistence_reset_result_archived": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "paths": {
+        "type": "String"
+      }
+    }
+  },
+  "persistence_reset_result_no_archive": "{label} was reset; no corrupt file was found to archive.",
+  "@persistence_reset_result_no_archive": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "persistence_reset_result_secure": "{label} was reset; this backend uses secure storage, so the raw ciphertext could not be exported.",
+  "@persistence_reset_result_secure": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "persistence_reset_failed": "Reset failed. The original data is kept: {error}",
+  "@persistence_reset_failed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "persistence_retry": "Reload now",
+  "persistence_retry_succeeded": "Reloaded; saving should work again.",
+  "persistence_retry_failed": "Reload still failed: {error}",
+  "@persistence_retry_failed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  }
 }

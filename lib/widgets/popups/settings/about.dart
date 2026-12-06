@@ -1,9 +1,11 @@
 import 'dart:io';
+
 import 'package:iris/utils/platform.dart';
 import 'package:path/path.dart' as p;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:iris/info.dart';
+import 'package:iris/l10n/app_localizations.dart';
 import 'package:iris/widgets/dialogs/show_release_dialog.dart';
 import 'package:iris/widgets/popups/settings/dependencies.dart';
 import 'package:iris/utils/get_latest_release.dart';
@@ -29,6 +31,15 @@ bool isMsix() {
   return File(manifestPath).existsSync();
 }
 
+/// 持久化错误来源的本地化名称。
+String persistenceStoreLabel(AppLocalizations t, PersistenceStoreKind kind) =>
+    switch (kind) {
+      PersistenceStoreKind.settings => t.settings,
+      PersistenceStoreKind.playQueue => t.play_queue,
+      PersistenceStoreKind.history => t.history,
+      PersistenceStoreKind.storage => '${t.storage} / ${t.favorites}',
+    };
+
 class About extends HookWidget {
   const About({super.key});
 
@@ -41,15 +52,15 @@ class About extends HookWidget {
     final noNewVersion = useState(false);
     final resetBusy = useState(false);
     final resetMessage = useState<String?>(null);
-    final stores = <(String, PersistentStore<dynamic>)>[
-      ('设置', useAppStore()),
-      ('播放队列', usePlayQueueStore()),
-      ('历史', useHistoryStore()),
-      ('存储 / 收藏', useStorageStore()),
+    final stores = <(PersistenceStoreKind, PersistentStore<dynamic>)>[
+      (PersistenceStoreKind.settings, useAppStore()),
+      (PersistenceStoreKind.playQueue, usePlayQueueStore()),
+      (PersistenceStoreKind.history, useHistoryStore()),
+      (PersistenceStoreKind.storage, useStorageStore()),
     ];
     final failures = [
-      for (final (label, store) in stores)
-        ?PersistenceHealth.failureFor(label, store),
+      for (final (kind, store) in stores)
+        ?PersistenceHealth.failureFor(kind, store),
     ];
 
     useEffect(() {
@@ -61,6 +72,63 @@ class About extends HookWidget {
     }, []);
 
     final scheme = Theme.of(context).colorScheme;
+
+    Future<void> retryFailure(PersistenceFailure failure) async {
+      final label = persistenceStoreLabel(t, failure.kind);
+      resetBusy.value = true;
+      try {
+        await failure.retry();
+        if (!context.mounted) return;
+        resetMessage.value = t.persistence_retry_succeeded;
+      } catch (e) {
+        if (!context.mounted) return;
+        resetMessage.value = t.persistence_retry_failed('$label: $e');
+      } finally {
+        if (context.mounted) resetBusy.value = false;
+      }
+    }
+
+    Future<void> resetFailure(PersistenceFailure failure) async {
+      final label = persistenceStoreLabel(t, failure.kind);
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(t.persistence_reset_title),
+          content: Text(
+            failure.canArchive
+                ? t.persistence_reset_archivable(label)
+                : t.persistence_reset_secure,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(t.cancel),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(t.persistence_reset_confirm),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+
+      resetBusy.value = true;
+      try {
+        final archived = await failure.reset();
+        if (!context.mounted) return;
+        resetMessage.value = !failure.canArchive
+            ? t.persistence_reset_result_secure(label)
+            : archived.isEmpty
+            ? t.persistence_reset_result_no_archive(label)
+            : t.persistence_reset_result_archived(label, archived.join('\n'));
+      } catch (e) {
+        if (!context.mounted) return;
+        resetMessage.value = t.persistence_reset_failed('$e');
+      } finally {
+        if (context.mounted) resetBusy.value = false;
+      }
+    }
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -85,16 +153,14 @@ class About extends HookWidget {
                 children: [
                   Text(
                     INFO.title,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: Theme.of(context).textTheme.titleLarge
+                        ?.copyWith(fontWeight: FontWeight.w600),
                   ),
                   if (packageInfo.value != null)
                     Text(
                       packageInfo.value!.version,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: scheme.onSurfaceVariant),
                     ),
                 ],
               ),
@@ -115,7 +181,7 @@ class About extends HookWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '本地状态读取/保存失败：本次改动可能不会保存。原始文件未删除。',
+                      t.persistence_about_heading,
                       style: TextStyle(color: scheme.onErrorContainer),
                     ),
                     const SizedBox(height: 8),
@@ -126,55 +192,26 @@ class About extends HookWidget {
                           children: [
                             Expanded(
                               child: Text(
-                                '${failure.label}: ${failure.error}',
+                                '${persistenceStoreLabel(t, failure.kind)}: '
+                                '${failure.error}',
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(color: scheme.onErrorContainer),
+                                style: TextStyle(
+                                  color: scheme.onErrorContainer,
+                                ),
                               ),
                             ),
                             TextButton(
                               onPressed: resetBusy.value
                                   ? null
-                                  : () async {
-                                      final confirmed = await showDialog<bool>(
-                                        context: context,
-                                        builder: (ctx) => AlertDialog(
-                                          title: const Text('保留坏档并重置？'),
-                                          content: Text(
-                                            failure.canArchive
-                                                ? '将先把「${failure.label}」的原始 JSON 改名保留为 .corrupt-时间戳，\n'
-                                                    '再清空该项并写入默认状态。可在应用数据目录手工恢复。'
-                                                : '此项使用系统安全存储，无法导出原始密文。确认后只会清除此项并恢复默认状态；'
-                                                    '普通设置会保留。',
-                                          ),
-                                          actions: [
-                                            TextButton(
-                                              onPressed: () => Navigator.pop(ctx, false),
-                                              child: Text(t.cancel),
-                                            ),
-                                            TextButton(
-                                              onPressed: () => Navigator.pop(ctx, true),
-                                              child: const Text('保留坏档并重置'),
-                                            ),
-                                          ],
-                                        ),
-                                      );
-                                      if (confirmed != true) return;
-                                      resetBusy.value = true;
-                                      try {
-                                        final archived = await failure.reset();
-                                        resetMessage.value = !failure.canArchive
-                                            ? '${failure.label} 已重置；该后端使用安全存储，无法导出原始密文。'
-                                            : archived.isEmpty
-                                            ? '${failure.label} 已重置；没有找到可归档的文件。'
-                                            : '${failure.label} 已重置。坏档已保留：\\n${archived.join('\\n')}';
-                                      } catch (e) {
-                                        resetMessage.value = '重置失败，原始数据仍保留：$e';
-                                      } finally {
-                                        resetBusy.value = false;
-                                      }
-                                    },
-                              child: const Text('重置…'),
+                                  : () => retryFailure(failure),
+                              child: Text(t.persistence_retry),
+                            ),
+                            TextButton(
+                              onPressed: resetBusy.value
+                                  ? null
+                                  : () => resetFailure(failure),
+                              child: Text(t.reset),
                             ),
                           ],
                         ),

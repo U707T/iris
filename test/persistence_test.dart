@@ -33,7 +33,8 @@ class _FailingReadStore extends _MemoryStore {
   }
 }
 
-class _ArchiveMemoryStore extends _MemoryStore implements RecoverableKeyValueStore {
+class _ArchiveMemoryStore extends _MemoryStore
+    implements RecoverableKeyValueStore {
   final List<String> archived = [];
 
   @override
@@ -60,23 +61,50 @@ class _SlowStore extends _MemoryStore {
   }
 }
 
+/// 第一次读取失败（模拟 keystore 暂时不可用），之后恢复正常。
+class _FlakyReadStore extends _MemoryStore {
+  bool failNextRead = true;
+
+  @override
+  Future<String?> read(String key) async {
+    if (failNextRead) {
+      failNextRead = false;
+      throw const FormatException('keystore temporarily unavailable');
+    }
+    return super.read(key);
+  }
+}
+
+/// 第一次写入失败，之后恢复正常。
+class _FlakyWriteStore extends _MemoryStore {
+  bool failNextWrite = true;
+
+  @override
+  Future<void> write(String key, String value) async {
+    if (failNextWrite) {
+      failNextWrite = false;
+      throw const FileSystemException('state file is locked');
+    }
+    return super.write(key, value);
+  }
+}
+
 JsonPersistence<Map<String, dynamic>> _persistence(
   KeyValueStore store, {
   KeyValueStore? legacy,
   String? legacyKey,
-}) =>
-    JsonPersistence<Map<String, dynamic>>(
-      store: store,
-      key: 'test',
-      legacyStore: legacy,
-      legacyKey: legacyKey,
-      fromJson: (json) => json,
-      toJson: (value) => value,
-    );
+}) => JsonPersistence<Map<String, dynamic>>(
+  store: store,
+  key: 'test',
+  legacyStore: legacy,
+  legacyKey: legacyKey,
+  fromJson: (json) => json,
+  toJson: (value) => value,
+);
 
 class _TestStore extends PersistentStore<Map<String, dynamic>> {
   _TestStore(JsonPersistence<Map<String, dynamic>> persistence)
-      : super(const {}, persistence);
+    : super(const {}, persistence);
 
   @override
   Future<Map<String, dynamic>?> load() => loadPersisted();
@@ -120,10 +148,7 @@ void main() {
       final store = _MemoryStore()
         ..values['test'] = '{"schema":99,"data":{"x":1}}';
 
-      await expectLater(
-        _persistence(store).load(),
-        throwsA(isA<StateError>()),
-      );
+      await expectLater(_persistence(store).load(), throwsA(isA<StateError>()));
     });
 
     test('旧 schema 会走迁移链', () async {
@@ -140,10 +165,7 @@ void main() {
         toJson: (value) => value,
       );
 
-      expect(
-        await persistence.load(),
-        {'x': 1, 'migrated': true},
-      );
+      expect(await persistence.load(), {'x': 1, 'migrated': true});
     });
 
     test('读取失败会抛出，不会被当成"没有数据"', () async {
@@ -213,5 +235,36 @@ void main() {
     expect(store.values['test'], contains('"schema":1'));
     expect(subject.loadError, isNull);
     expect(subject.state, isEmpty);
+  });
+
+  test('「稍后重试」重新读取成功后清除加载错误', () async {
+    final store = _FlakyReadStore()..values['test'] = '{"x":9}';
+    final subject = _TestStore(_persistence(store));
+
+    await subject.ready;
+    expect(subject.loadError, isNotNull);
+
+    await subject.retryLoad();
+
+    expect(subject.loadError, isNull);
+    expect(subject.saveError, isNull);
+    expect(subject.state, {'x': 9});
+  });
+
+  test('写失败时「稍后重试」重写当前状态，而不是读盘丢改动', () async {
+    final store = _FlakyWriteStore()..values['test'] = '{"x":0}';
+    final subject = _TestStore(_persistence(store));
+
+    await subject.ready;
+    expect(subject.state, {'x': 0});
+    subject.set({'x': 1});
+    await subject.save(subject.state);
+    expect(subject.saveError, isNotNull);
+
+    await subject.retryLoad();
+
+    expect(subject.saveError, isNull);
+    final raw = jsonDecode(store.values['test']!) as Map<String, dynamic>;
+    expect((raw['data'] as Map)['x'], 1);
   });
 }

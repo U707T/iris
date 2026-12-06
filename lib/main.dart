@@ -214,6 +214,8 @@ class MyApp extends HookWidget {
         builder: (context, child) {
           // 持久化失败不能只写日志：错误 store 会拒绝覆盖原 JSON，常驻 Banner 告知用户
           // 本次改动不会保存，并在设置 / 关于里提供「先保留坏档再重置」入口。
+          // builder 在 Localizations 之下，可以安全取本地化文案（中/英随设置切换）。
+          final t = AppLocalizations.of(context)!;
           final Widget withPersistenceWarning = persistenceHealth.hasFailure
               ? Column(
                   children: [
@@ -235,8 +237,7 @@ class MyApp extends HookWidget {
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  '本地状态读取/保存失败：本次修改可能不会保存。'
-                                  '原始文件未删除；请在「设置 → 关于」查看原因并恢复。',
+                                  t.persistence_banner,
                                   style: TextStyle(
                                     color: theme.light.colorScheme.onErrorContainer,
                                   ),

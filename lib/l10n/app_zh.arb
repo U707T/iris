@@ -196,5 +196,63 @@
   "playback_error_certificate": "服务器证书无效或不受信任",
   "playback_error_network": "网络连接失败",
   "playback_error_decode": "解码失败或格式不受支持",
-  "playback_error_unknown": "未知错误"
+  "playback_error_unknown": "未知错误",
+  "persistence_banner": "本地状态读取/保存失败：本次修改可能不会保存。原始文件未删除；请在「设置 → 关于」查看原因并恢复。",
+  "persistence_about_heading": "本地状态读取/保存失败：本次改动可能不会保存。原始文件未删除。",
+  "persistence_reset_title": "保留坏档并重置？",
+  "persistence_reset_archivable": "将先把「{label}」的原始 JSON 改名保留为 .corrupt-时间戳，再清空该项并写入默认状态。可在应用数据目录手工恢复。",
+  "@persistence_reset_archivable": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "persistence_reset_secure": "此项使用系统安全存储，无法导出或备份原始密文。确认重置会删除全部存储连接与收藏（WebDAV 密码需要重新输入），其它设置保留。",
+  "persistence_reset_confirm": "保留坏档并重置",
+  "persistence_reset_result_archived": "{label} 已重置。坏档已保留：\n{paths}",
+  "@persistence_reset_result_archived": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "paths": {
+        "type": "String"
+      }
+    }
+  },
+  "persistence_reset_result_no_archive": "{label} 已重置；没有找到可归档的文件。",
+  "@persistence_reset_result_no_archive": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "persistence_reset_result_secure": "{label} 已重置；该后端使用安全存储，无法导出原始密文。",
+  "@persistence_reset_result_secure": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "persistence_reset_failed": "重置失败，原始数据仍保留：{error}",
+  "@persistence_reset_failed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "persistence_retry": "重新读取",
+  "persistence_retry_succeeded": "已重新读取，本次可正常保存。",
+  "persistence_retry_failed": "重新读取仍失败：{error}",
+  "@persistence_retry_failed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  }
 }

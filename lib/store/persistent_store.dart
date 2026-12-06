@@ -9,8 +9,8 @@ import 'package:flutter_zustand/flutter_zustand.dart';
 abstract class PersistentStore<T> extends Store<T> {
   // ignore: use_super_parameters — keep a copy of the initial state for explicit reset.
   PersistentStore(T initialState, this.persistence)
-      : _initialState = initialState,
-        super(initialState) {
+    : _initialState = initialState,
+      super(initialState) {
     _init();
   }
 
@@ -101,6 +101,28 @@ abstract class PersistentStore<T> extends Store<T> {
       throw StateError('默认状态写入失败：${persistence.lastSaveError}');
     }
     return archived;
+  }
+
+  /// 用户在「关于」里要求「稍后重试」：只重新读取 / 重写，不删数据、不写默认值。
+  ///
+  /// secure storage (keystore 暂时不可用) 这类故障常常是暂时的；给用户一个
+  /// 「重启 / 稍后再试」的路径，比直接「保留坏档并重置」（安全存储后端没有
+  /// 备份，重置会删掉全部存储连接与收藏）损失小得多。
+  Future<void> retryLoad() async {
+    await ready;
+    final loadFailure = _loadError;
+    if (loadFailure != null) {
+      final loaded = await persistence.load();
+      _loadError = null;
+      persistence.clearSaveError();
+      if (loaded != null) set(loaded);
+      return;
+    }
+    // 只有写失败: 重试写入当前内存状态，读取磁盘会丢掉未落盘的修改。
+    await save(state);
+    if (persistence.lastSaveError != null) {
+      throw StateError('重新写入失败：${persistence.lastSaveError}');
+    }
   }
 
   /// Wait for pending writes and surface a failure to callers such as exit-save.
