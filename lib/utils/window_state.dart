@@ -99,12 +99,17 @@ Future<void> applySavedWindowState() async {
 /// 否则「拖完窗口立刻 Alt+F4」会丢掉最后一次调整。
 /// 全屏时不覆盖普通窗口的 bounds，和防抖保存的行为保持一致。
 ///
-/// 画中画小窗同理：它只是临时的显示形态，把 420dp 的尺寸记成"上次的窗口大小"，
-/// 下次启动就会以一块小窗开场（而且用户已经关掉画中画也回不去）。
+/// 画中画小窗是临时的显示形态，**不写进普通窗口记忆**：把 420dp 的尺寸记成
+/// 「上次的窗口大小」，下次启动就会以一块小窗开场（而且用户已经关掉画中画也
+/// 回不去）。小窗自己的位置 / 尺寸由 [saveCurrentPictureInPictureBounds]
+/// 记在 [AppState.pipBounds] 里。
 Future<void> saveCurrentWindowState() async {
   if (!isDesktop) return;
+  if (usePlayerUiStore().state.isPictureInPicture) {
+    await saveCurrentPictureInPictureBounds();
+    return;
+  }
   if (!useAppStore().state.rememberWindowSize) return;
-  if (usePlayerUiStore().state.isPictureInPicture) return;
 
   try {
     if (await windowManager.isFullScreen()) return;
@@ -126,5 +131,28 @@ Future<void> saveCurrentWindowState() async {
     );
   } catch (e) {
     logger('Error saving window state: $e');
+  }
+}
+
+/// 立即保存画中画小窗的位置 / 尺寸（只在小窗状态里生效）。
+///
+/// 与普通窗口记忆分开存（`AppState.pipBounds`），所以「退出小窗后主窗口变成
+/// 420dp」和「下次启动以小窗尺寸开场」都不会发生；开关沿用「记住窗口大小」
+/// 这个用户偏好，关掉记忆时小窗也不记忆。
+Future<void> saveCurrentPictureInPictureBounds() async {
+  if (!isDesktop) return;
+  if (!useAppStore().state.rememberWindowSize) return;
+  if (!usePlayerUiStore().state.isPictureInPicture) return;
+
+  try {
+    final bounds = await windowManager.getBounds();
+    await useAppStore().updatePipBounds([
+      bounds.left,
+      bounds.top,
+      bounds.width,
+      bounds.height,
+    ]);
+  } catch (e) {
+    logger('Error saving picture-in-picture bounds: $e');
   }
 }

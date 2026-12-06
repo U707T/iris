@@ -3,9 +3,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:iris/globals.dart' as globals;
+import 'package:iris/store/use_app_store.dart';
 import 'package:iris/store/use_player_ui_store.dart';
 import 'package:iris/utils/logger.dart';
 import 'package:iris/utils/platform.dart';
+import 'package:iris/utils/window_state.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:window_size/window_size.dart' as window_size;
 
@@ -122,6 +124,30 @@ Rect computePictureInPictureBounds({
     width,
     height,
   );
+}
+
+/// 从 [AppState.pipBounds] 里取出可复用的小窗位置 / 尺寸。
+///
+/// 记忆可能来自旧版本、坏档或已经拔掉的副屏：数据不完整 / 尺寸明显不合理
+/// （比最小小窗还小、或大到不像小窗）时返回 null，调用方回退到默认的右下角。
+/// 屏幕可见性由调用方用 `isVisibleOnScreen` 再校验一次。
+Rect? pictureInPictureBoundsFromState(List<double>? bounds) {
+  if (bounds == null || bounds.length != 4) return null;
+
+  final rect = Rect.fromLTWH(bounds[0], bounds[1], bounds[2], bounds[3]);
+  if (!rect.left.isFinite ||
+      !rect.top.isFinite ||
+      !rect.width.isFinite ||
+      !rect.height.isFinite) {
+    return null;
+  }
+  if (rect.width < pictureInPictureMinimumWindowSize.width ||
+      rect.height < pictureInPictureMinimumWindowSize.height) {
+    return null;
+  }
+  // 上限只防坏数据 / 全屏尺寸被误写进来（4K 逻辑屏宽 3840，留一倍余量）。
+  if (rect.width > 7680 || rect.height > 4320) return null;
+  return rect;
 }
 
 /// 画中画入口 / 状态。全部是静态方法: 全局只有一个小窗。
@@ -263,10 +289,19 @@ class _DesktopPictureInPictureWindow {
       if (_restoreMaximized) await windowManager.unmaximize();
 
       final Rect workArea = await _workArea();
-      final Rect target = computePictureInPictureBounds(
-        workArea: workArea,
-        aspectRatio: aspectRatio,
+      // 记忆里的小窗位置优先（双屏用户常把它固定在副屏角落）；记忆不存在 /
+      // 已经不在可见区域时回退到默认的右下角，并重新按宽高比算尺寸。
+      final Rect? remembered = pictureInPictureBoundsFromState(
+        useAppStore().state.pipBounds,
       );
+      final bool reuseRemembered =
+          remembered != null && await isVisibleOnScreen(remembered);
+      final Rect target = reuseRemembered
+          ? remembered
+          : computePictureInPictureBounds(
+              workArea: workArea,
+              aspectRatio: aspectRatio,
+            );
 
       // 普通模式的最小尺寸是 427x240, 比小窗还大: 不放宽的话 setBounds
       // 会被系统夹回去, 小窗变成"右下角一块 427x240 的普通窗口"。
@@ -290,6 +325,10 @@ class _DesktopPictureInPictureWindow {
 
   Future<void> exit() async {
     if (!usePlayerUiStore().state.isPictureInPicture) return;
+
+    // 先把小窗当前的位置 / 尺寸记下来，再还原普通窗口：setBounds 之后就量不到
+    // 小窗的 bounds 了；600ms 防抖的那次会因为状态已置 false 走普通窗口分支。
+    await saveCurrentPictureInPictureBounds();
 
     try {
       await windowManager.setMinimumSize(_restoreMinimumSize);

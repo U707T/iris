@@ -9,6 +9,7 @@ import 'package:iris/store/use_play_queue_store.dart';
 import 'package:iris/utils/file_size_convert.dart';
 import 'package:iris/utils/get_localizations.dart';
 import 'package:iris/utils/playback_progress.dart';
+import 'package:iris/widgets/dialogs/backup_actions.dart';
 import 'package:iris/widgets/media_row.dart';
 import 'package:iris/widgets/panel.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
@@ -48,7 +49,10 @@ class PlayQueue extends HookWidget {
 
     return Column(
       children: [
-        PanelHeader(title: Text(t.play_queue)),
+        PanelHeader(
+          title: Text(t.play_queue),
+          actions: const [QueueBackupMenu()],
+        ),
         const PanelDivider(),
         Expanded(
           child: playQueue.isEmpty

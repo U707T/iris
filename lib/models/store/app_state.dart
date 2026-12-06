@@ -65,6 +65,15 @@ abstract class AppState with _$AppState {
     @Default(10) int seekStepLargeSeconds,
     @Default(true) bool pureBlackTheme,
     @Default(false) bool pictureInPicture,
+
+    /// 回放音量均衡（libmpv `replaygain=track`）。只对带 ReplayGain 标签的
+    /// 音频生效，无标签文件的播放行为不变。
+    @Default(false) bool replayGain,
+
+    /// 桌面画中画小窗的位置与尺寸（left / top / width / height，逻辑像素）。
+    /// 必须与 [windowBounds] 分开存：共用一份的话「退出小窗后主窗口变成
+    /// 420dp」，下次启动也会以一块小窗开场。
+    List<double>? pipBounds,
   }) = _AppState;
 
   factory AppState.fromJson(Map<String, dynamic> json) =>

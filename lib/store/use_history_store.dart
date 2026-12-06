@@ -34,19 +34,34 @@ class HistoryStore extends PersistentStore<HistoryState> {
 
   Progress? findById(String id) => state.history[id];
 
+  /// 保留最近 [maxEntries] 条，防止历史无限增长。
+  Map<String, Progress> _trim(Map<String, Progress> history) {
+    if (history.length <= maxEntries) return history;
+    final entries = history.entries.toList()
+      ..sort((a, b) => b.value.dateTime.compareTo(a.value.dateTime));
+    return Map.fromEntries(entries.take(maxEntries));
+  }
+
+  /// 从备份恢复历史：[merge] 时保留现有条目（同键以备份为准），
+  /// 否则整体替换。返回值是恢复后的总条数。
+  Future<int> restore(
+    Map<String, Progress> entries, {
+    bool merge = true,
+  }) async {
+    if (!isLoaded) await ready;
+    final history = _trim(merge ? {...state.history, ...entries} : entries);
+    set(state.copyWith(history: history));
+    await save(state);
+    return history.length;
+  }
+
   Future<void> add(Progress progress) async {
     if (!isLoaded) await ready;
-    final history = {...state.history, progress.file.getID(): progress};
-
-    if (history.length > maxEntries) {
-      final entries = history.entries.toList()
-        ..sort((a, b) => b.value.dateTime.compareTo(a.value.dateTime));
-      history
-        ..clear()
-        ..addEntries(entries.take(maxEntries));
-    }
-
-    set(state.copyWith(history: history));
+    set(
+      state.copyWith(
+        history: _trim({...state.history, progress.file.getID(): progress}),
+      ),
+    );
     await save(state);
   }
 

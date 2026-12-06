@@ -254,5 +254,73 @@
         "type": "String"
       }
     }
+  },
+  "about": "About",
+  "backup": "Backup",
+  "view": "View",
+  "replay_gain": "Volume normalization",
+  "export_play_queue": "Export play queue",
+  "export_queue_m3u8": "Export queue as M3U8",
+  "export_play_history": "Export play history",
+  "import_backup": "Import from backup",
+  "backup_saved": "Backup saved",
+  "backup_failed": "Backup failed: {error}",
+  "@backup_failed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "backup_queue_empty": "There is nothing in the queue to back up",
+  "backup_history_empty": "There is no play history to back up",
+  "backup_import_title": "Import backup",
+  "backup_import_replace": "Replace current",
+  "backup_import_merge": "Merge to end",
+  "backup_import_queue_message": "The backup contains {count} queue entries; the current queue has {current}.",
+  "@backup_import_queue_message": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "current": {
+        "type": "int"
+      }
+    }
+  },
+  "backup_import_history_message": "The backup contains {count} history entries; the current history has {current}.",
+  "@backup_import_history_message": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "current": {
+        "type": "int"
+      }
+    }
+  },
+  "backup_imported": "Imported; {count} entries are available now",
+  "@backup_imported": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "backup_unrecognized": "Unrecognized backup file",
+  "files_error_timeout": "The request timed out. Check the storage or network.",
+  "files_error_network": "Could not reach the storage.",
+  "files_error_unreadable": "No permission, or the folder does not exist.",
+  "files_error_connection_changed": "The connection settings changed. Reconfigure the storage.",
+  "folder_no_media": "This folder has no playable media files",
+  "show_all_files": "Show all files",
+  "drop_no_media": "No playable media files were recognized; open folders from the storage panel",
+  "drop_files_loaded": "Loaded {count} files",
+  "@drop_files_loaded": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }

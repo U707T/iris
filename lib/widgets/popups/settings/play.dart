@@ -59,6 +59,10 @@ class Play extends HookWidget {
       context,
       (state) => state.pictureInPicture,
     );
+    final bool replayGain = useAppStore().select(
+      context,
+      (state) => state.replayGain,
+    );
 
     final orientationLabels = {
       ScreenOrientation.device: t.device,
@@ -136,6 +140,14 @@ class Play extends HookWidget {
               label: t.always_play_from_beginning,
               toggle: alwaysPlayFromBeginning,
               onToggle: (_) => useAppStore().toggleAlwaysPlayFromBeginning(),
+            ),
+            // 音量均衡: 只对带 ReplayGain 标签的音频生效, 无标签文件行为不变;
+            // 原生不支持时静默降级 (见 utils/replay_gain.dart)。
+            SettingRow(
+              icon: Icons.graphic_eq_rounded,
+              label: t.replay_gain,
+              toggle: replayGain,
+              onToggle: (_) => useAppStore().toggleReplayGain(),
             ),
           ],
         ),

@@ -10,6 +10,7 @@ import 'package:iris/models/file.dart';
 import 'package:iris/models/progress.dart';
 import 'package:iris/store/use_app_store.dart';
 import 'package:iris/utils/logger.dart';
+import 'package:iris/utils/replay_gain.dart';
 import 'package:iris/utils/wait_for_first_frame.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -447,6 +448,7 @@ class ShortVideoPool extends ChangeNotifier {
         // 不能依赖 open(play: true) —— 打开是异步的, 若这期间退出短视频模式,
         // 视频仍会在装载完成后自动出声, 与新模式的播放器重叠 (操作过快时
         // "主模式和短视频模式同时出声" 的成因之一)。
+        await applyReplayGain(slot.player, enabled: appState.replayGain);
         await ensurePlaybackTls(slot.player, file.uri);
         if (disposed || token != slot.token) return;
         listenForErrors();

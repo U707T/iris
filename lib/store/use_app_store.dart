@@ -221,6 +221,19 @@ class AppStore extends PersistentStore<AppState> {
     await save(state);
   }
 
+  Future<void> toggleReplayGain() async {
+    if (!isLoaded) await ready;
+    set(state.copyWith(replayGain: !state.replayGain));
+    await save(state);
+  }
+
+  /// 画中画小窗的位置 / 尺寸（独立于 [windowBounds]，见 [AppState.pipBounds]）。
+  Future<void> updatePipBounds(List<double>? bounds) async {
+    if (!isLoaded) await ready;
+    set(state.copyWith(pipBounds: bounds));
+    await save(state);
+  }
+
   Future<void> updateWindowBounds(
     List<double>? bounds, {
     bool? maximized,

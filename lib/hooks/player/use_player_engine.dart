@@ -12,6 +12,7 @@ import 'package:iris/store/use_play_queue_store.dart';
 import 'package:iris/store/use_storage_store.dart';
 import 'package:iris/utils/logger.dart';
 import 'package:iris/utils/playback_error_reason.dart';
+import 'package:iris/utils/replay_gain.dart';
 import 'package:iris/utils/wait_for_first_frame.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -120,6 +121,12 @@ PlayerEngine usePlayerEngine(BuildContext context) {
         open: () async {
           final storage = useStorageStore().findById(file.storageId);
           final auth = storage?.getAuthForUri(file.uri);
+          // 音量均衡必须在 open 前写进原生播放器；读回失败只记日志（见
+          // utils/replay_gain.dart），不阻塞也不改变「打不开才报错」的语义。
+          await applyReplayGain(
+            player,
+            enabled: useAppStore().state.replayGain,
+          );
           // Always paused: a cancelled native open must never start old audio.
           await player
               .open(

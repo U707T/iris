@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:iris/info.dart';
 import 'package:iris/l10n/app_localizations.dart';
+import 'package:iris/widgets/dialogs/backup_actions.dart';
 import 'package:iris/widgets/dialogs/show_release_dialog.dart';
 import 'package:iris/widgets/popups/settings/dependencies.dart';
 import 'package:iris/utils/get_latest_release.dart';
@@ -269,6 +270,62 @@ class About extends HookWidget {
               onTap: () => showDependenciesDialog(context),
             ),
           ],
+        ),
+        // 队列 / 历史只存在于应用数据目录: 坏档时（归档后）只能重置，换机也没
+        // 有备份路径。导出 / 导入放在这里，和「保留坏档再重置」同一页。
+        PanelSection(
+          children: [
+            SettingRow(
+              icon: Icons.playlist_add_rounded,
+              label: t.export_play_queue,
+              value: 'JSON',
+              onTap: () => exportPlayQueue(context, asM3u8: false),
+            ),
+            SettingRow(
+              icon: Icons.queue_music_rounded,
+              label: t.export_queue_m3u8,
+              onTap: () => exportPlayQueue(context, asM3u8: true),
+            ),
+            SettingRow(
+              icon: Icons.history_rounded,
+              label: t.export_play_history,
+              value: 'JSON',
+              onTap: () => exportPlayHistory(context),
+            ),
+            SettingRow(
+              icon: Icons.restore_rounded,
+              label: t.import_backup,
+              onTap: () => importBackup(context),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// 独立的「关于」面板：持久化 Banner 的「查看」按钮直达这里。
+///
+/// 设置页里关于只是其中一段（还要先点开设置、再翻到最下面）；从 Banner
+/// 进来时用户要找的是恢复入口，不该再绕一圈。
+class AboutPanel extends StatelessWidget {
+  const AboutPanel({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = getLocalizations(context);
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        PanelHeader(title: Text(t.about)),
+        const PanelDivider(),
+        Flexible(
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            children: const [About()],
+          ),
         ),
       ],
     );
