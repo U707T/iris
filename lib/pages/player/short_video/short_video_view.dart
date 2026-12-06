@@ -132,6 +132,8 @@ class ShortVideoView extends HookWidget {
       () => SeekSession(
         readPlayer: () => context.read<MediaPlayer>(),
         preview: seekHub.preview,
+        // 短视频里拖动进度条同样补一次落盘（与主窗口行为一致）。
+        onSettled: () => context.read<MediaPlayer>().saveProgress(),
       ),
       [],
     );
@@ -300,6 +302,27 @@ class ShortVideoView extends HookWidget {
                 icon: Icons.arrow_back_rounded,
                 tooltip: t.exit_short_video_mode,
                 onPressed: exitShortVideoMode,
+              ),
+            ),
+            // 队列位置（第 N / 共 M 条）：滑走几条后很容易失去位置感；退出再进
+            // 虽然按 currentIndex 恢复，但用户不知道停在哪。放在返回按钮一侧，
+            // 低对比度、不拦截手势，避免挡住画面中心的点击 / 翻页。
+            Positioned(
+              left: 56,
+              top: MediaQuery.viewPaddingOf(context).top + 22,
+              child: IgnorePointer(
+                child: Text(
+                  '${currentFeedIndex + 1} / ${items.length}',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.7),
+                    fontSize: 12,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    decoration: TextDecoration.none,
+                    shadows: const [
+                      Shadow(color: Colors.black54, blurRadius: 2),
+                    ],
+                  ),
+                ),
               ),
             ),
             // 右侧操作

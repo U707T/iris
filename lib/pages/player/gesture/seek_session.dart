@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:iris/models/player.dart';
 import 'package:iris/pages/player/gesture/seek_gesture.dart';
 import 'package:iris/store/use_play_queue_store.dart';
+import 'package:iris/utils/logger.dart';
 
 /// A drag owns one media entry and one preview until it settles or is cancelled.
 class SeekSession {
@@ -11,6 +12,8 @@ class SeekSession {
     required this.readPlayer,
     required this.preview,
     this.readIdentity,
+    this.onSettled,
+    this.settleSaveInterval = const Duration(seconds: 8),
     this.settleDelay = const Duration(milliseconds: 350),
     this.maxSettleWait = const Duration(milliseconds: 1500),
   });
@@ -18,6 +21,16 @@ class SeekSession {
   final MediaPlayer Function() readPlayer;
   final ValueNotifier<Duration?> preview;
   final Object? Function()? readIdentity;
+
+  /// seek 落定并恢复播放后补一次进度写盘（B5）。
+  ///
+  /// 进度平时只在切文件 / 切后台 / 关窗 / 每 30 秒写盘：拖到 1:30:00 后立刻
+  /// 崩溃或被强杀，最多回到 30 秒前的读点，而「刚拖到的位置」正是最想保留的。
+  final Future<void> Function()? onSettled;
+
+  /// 两次落定写盘之间的最小间隔，避免连续拖动 / 反复点进度条写爆磁盘。
+  final Duration settleSaveInterval;
+
   final Duration settleDelay;
   final Duration maxSettleWait;
   static final _owners = Expando<SeekSession>();
@@ -32,6 +45,7 @@ class SeekSession {
   Duration? _pending;
   Duration? _lastFlushed;
   Future<void>? _flushing;
+  DateTime? _lastSettledSaveAt;
 
   bool get isActive => _active;
   Duration get base => _base;
@@ -163,8 +177,27 @@ class SeekSession {
         await readPlayer().play();
       } catch (_) {}
     }
+    _saveAfterSettle();
     await Future<void>.delayed(const Duration(milliseconds: 120));
     if (_alive && session == _session) _clearOwnedPreview();
+  }
+
+  /// 落定后补一次进度写盘，按 [settleSaveInterval] 节流。
+  ///
+  /// 第一次落定立即写：用户拖到目标位置后马上崩溃 / 被杀，正好最需要这条。
+  void _saveAfterSettle() {
+    final callback = onSettled;
+    if (callback == null) return;
+    final now = DateTime.now();
+    final last = _lastSettledSaveAt;
+    if (last != null && now.difference(last) < settleSaveInterval) return;
+    _lastSettledSaveAt = now;
+    unawaited(
+      callback().catchError((Object error) {
+        // 写盘失败不能影响播放（这里是 fire-and-forget 的补写）。
+        logger('Save progress after seek failed: $error');
+      }),
+    );
   }
 
   void dispose() {

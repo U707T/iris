@@ -4,12 +4,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_zustand/flutter_zustand.dart';
 import 'package:iris/globals.dart' as globals;
+import 'package:iris/l10n/app_localizations.dart';
 import 'package:iris/models/file.dart';
 import 'package:iris/models/storages/directory_scan.dart';
 import 'package:iris/models/storages/storage.dart';
 import 'package:iris/store/use_app_store.dart';
 import 'package:iris/store/use_play_queue_store.dart';
 import 'package:iris/store/use_storage_store.dart';
+import 'package:iris/utils/file_list_error_reason.dart';
 import 'package:iris/utils/files_sort.dart';
 import 'package:iris/utils/get_localizations.dart';
 import 'package:iris/utils/request_storage_permission.dart';
@@ -61,6 +63,12 @@ class Files extends HookWidget {
       (state) => state.folderFirst,
     );
 
+    // 「没有可播放的媒体文件」是空结果的一种，但用户要的信息是「这里真的有
+    // 东西，只是没有能播的」：允许临时显示全部文件（图片 / 文档 / 字幕）。
+    // 它是扫描参数（mediaOnly）的一部分，必须参与扫描键，否则切换后仍用旧的
+    // 空结果。
+    final showAllFiles = useState(false);
+
     final currentPath = useStorageStore().select(
       context,
       (state) => state.currentPath,
@@ -77,12 +85,17 @@ class Files extends HookWidget {
       storage,
       currentPath,
       refreshState.value,
+      showAllFiles.value,
       // 授权返回后面板会保留，必须丢弃无权限时缓存的扫描结果。
       storagePermissionStatus.value,
     ]);
     useEffect(() => scan.cancel, [scan]);
     final getFiles = useMemoized(
-      () => storage.getFiles(currentPath, mediaOnly: true, scan: scan),
+      () => storage.getFiles(
+        currentPath,
+        mediaOnly: !showAllFiles.value,
+        scan: scan,
+      ),
       [scan],
     );
 
@@ -99,6 +112,38 @@ class Files extends HookWidget {
       ),
       [result.data, sortBy, sortOrder, folderFirst],
     );
+
+    // 空结果有两种：真的什么都没有 / 有东西但没有可播放的媒体。媒体过滤后的
+    // 空列表本身分不出来，再用一次不带 mediaOnly 的轻量扫描确认 —— 只在结果
+    // 为空时才多扫一次，正常目录不受影响。
+    final hasAnyEntry = useState<bool?>(null);
+    useEffect(() {
+      if (isLoading || isError || files.isNotEmpty || showAllFiles.value) {
+        hasAnyEntry.value = null;
+        return null;
+      }
+      var alive = true;
+      final probe = DirectoryScan();
+      () async {
+        bool? value;
+        try {
+          final all = await storage.getFiles(
+            currentPath,
+            mediaOnly: false,
+            scan: probe,
+          );
+          value = all.isNotEmpty;
+        } catch (_) {
+          // 探测失败就退回「文件夹为空」，不额外打扰用户。
+          value = null;
+        }
+        if (alive) hasAnyEntry.value = value;
+      }();
+      return () {
+        alive = false;
+        probe.cancel();
+      };
+    }, [isLoading, isError, result.data, currentPath, showAllFiles.value]);
 
     final itemScrollController = useMemoized(() => ItemScrollController(), []);
     final scrollOffsetController = useMemoized(
@@ -179,9 +224,24 @@ class Files extends HookWidget {
         return const Center(child: CircularProgressIndicator());
       }
       if (isError) {
-        return PanelEmpty(label: t.unable_to_fetch_files);
+        // 失败原因按类型分开显示，并给一个就近的重试入口（底部工具条的刷新
+        // 图标对普通用户来说不够直观）。
+        return PanelError(
+          label: fileListErrorLabel(t, classifyFileListError(result.error!)),
+          retryLabel: t.retry,
+          onRetry: refresh,
+        );
       }
       if (files.isEmpty) {
+        // 媒体过滤把这些条目全滤掉了：说清楚「没有可播放的媒体」并给出口，
+        // 而不是让用户以为路径错了、权限没生效或者文件夹真的空了。
+        if (!showAllFiles.value && hasAnyEntry.value == true) {
+          return PanelEmptyAction(
+            label: t.folder_no_media,
+            actionLabel: t.show_all_files,
+            onAction: () => showAllFiles.value = true,
+          );
+        }
         return PanelEmpty(label: t.folder_empty);
       }
       return ScrollablePositionedList.builder(
@@ -237,4 +297,18 @@ class Files extends HookWidget {
       ),
     );
   }
+}
+
+/// 目录读取失败原因 → 一行本地化文案。
+///
+/// 与播放错误原因（`playback_error_reason.dart`）同一套做法：分类逻辑在
+/// `utils/file_list_error_reason.dart` 里单测，文案只在这里映射一次。
+String fileListErrorLabel(AppLocalizations t, FileListErrorReason reason) {
+  return switch (reason) {
+    FileListErrorReason.timeout => t.files_error_timeout,
+    FileListErrorReason.network => t.files_error_network,
+    FileListErrorReason.unreadable => t.files_error_unreadable,
+    FileListErrorReason.connectionChanged => t.files_error_connection_changed,
+    FileListErrorReason.unknown => t.unable_to_fetch_files,
+  };
 }

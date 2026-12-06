@@ -149,3 +149,89 @@ class PanelEmpty extends StatelessWidget {
     ),
   );
 }
+
+/// 空状态 + 一个轻量动作（例如「显示全部文件」）。
+class PanelEmptyAction extends StatelessWidget {
+  const PanelEmptyAction({
+    super.key,
+    required this.label,
+    required this.actionLabel,
+    required this.onAction,
+  });
+
+  final String label;
+  final String actionLabel;
+  final VoidCallback onAction;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 4),
+        TextButton(onPressed: onAction, child: Text(actionLabel)),
+      ],
+    ),
+  );
+}
+
+/// 错误状态：图标 + 一行短原因 + 重试。
+///
+/// 旧实现把网络超时、无权限、连接失效都渲染成同一句「无法获取文件」，也没有
+/// 重试入口（用户得知道底部工具条里那个图标是刷新）。
+class PanelError extends StatelessWidget {
+  const PanelError({
+    super.key,
+    required this.label,
+    required this.retryLabel,
+    required this.onRetry,
+  });
+
+  final String label;
+  final String retryLabel;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.error_outline_rounded,
+              size: 28,
+              color: scheme.onSurfaceVariant,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 4),
+            TextButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: Text(retryLabel),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

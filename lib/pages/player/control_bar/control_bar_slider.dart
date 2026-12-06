@@ -42,6 +42,8 @@ class ControlBarSlider extends HookWidget {
       () => SeekSession(
         readPlayer: () => context.read<MediaPlayer>(),
         preview: seekHub.preview,
+        // 拖动落定后补一次进度写盘（崩溃 / 强杀也能保住刚拖到的位置）。
+        onSettled: () => context.read<MediaPlayer>().saveProgress(),
       ),
       const [],
     );

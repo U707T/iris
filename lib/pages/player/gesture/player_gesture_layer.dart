@@ -136,6 +136,8 @@ class _PlayerGestureLayerState extends State<PlayerGestureLayer> {
     _seek = SeekSession(
       readPlayer: widget.readPlayer,
       preview: seekHub.preview,
+      // 拖动落定后补一次进度写盘（崩溃 / 强杀也能保住刚拖到的位置）。
+      onSettled: () => widget.readPlayer().saveProgress(),
     );
 
     _delegate = PlayerDragDelegate()

@@ -22,6 +22,8 @@ import 'package:iris/utils/platform.dart';
 import 'package:iris/utils/request_storage_permission.dart';
 import 'package:iris/utils/window_state.dart';
 import 'package:iris/utils/windows_a11y_compat.dart';
+import 'package:iris/widgets/popup.dart';
+import 'package:iris/widgets/popups/settings/about.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:saf_util/saf_util.dart';
@@ -166,6 +168,10 @@ class MyApp extends HookWidget {
     final appLinks = useMemoized(() => AppLinks());
     final String? uri = useStream(appLinks.stringLinkStream).data;
 
+    // 持久化 Banner 的「查看」需要在 `MaterialApp.builder` 里推路由，而 builder
+    // 位于 Navigator 之上，`Navigator.of(context)` 拿不到它 —— 用一个全局 key。
+    final navigatorKey = useMemoized(() => GlobalKey<NavigatorState>(), []);
+
     useEffect(() {
       () async {
         if (uri != null && globals.initUri != uri) {
@@ -207,6 +213,7 @@ class MyApp extends HookWidget {
 
       return MaterialApp(
         title: INFO.title,
+        navigatorKey: navigatorKey,
         theme: theme.light,
         darkTheme: theme.dark,
         themeMode: themeMode,
@@ -242,6 +249,15 @@ class MyApp extends HookWidget {
                                     color: theme.light.colorScheme.onErrorContainer,
                                   ),
                                 ),
+                              ),
+                              const SizedBox(width: 8),
+                              TextButton(
+                                onPressed: () => openAboutPanel(navigatorKey),
+                                style: TextButton.styleFrom(
+                                  foregroundColor:
+                                      theme.light.colorScheme.onErrorContainer,
+                                ),
+                                child: Text(t.view),
                               ),
                             ],
                           ),
@@ -282,4 +298,15 @@ class MyApp extends HookWidget {
       );
     });
   }
+}
+
+/// 持久化 Banner 上的「查看」：直接打开「关于」面板。
+///
+/// 以前 Banner 只写「请在设置 → 关于查看原因并恢复」，用户要自己点开设置、
+/// 再在长列表里翻到最下面。这里只盖一层 Popup，返回后还停在原页面，播放
+/// 状态不受影响（不解绑、不重建播放器）。
+void openAboutPanel(GlobalKey<NavigatorState> navigatorKey) {
+  navigatorKey.currentState?.push(
+    Popup(child: const AboutPanel(), direction: PopupDirection.right),
+  );
 }

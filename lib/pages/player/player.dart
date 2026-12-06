@@ -330,7 +330,17 @@ class Player extends HookWidget {
         final playQueue = buildDropPlayQueue(
           details.files.map((file) => file.path),
         );
-        if (playQueue == null || playQueue.playQueue.isEmpty) return;
+        if (playQueue == null || playQueue.playQueue.isEmpty) {
+          // 拖入文件夹 / 非媒体文件以前完全静默: 界面没有任何反应, 看起来像
+          // 拖放坏了。这里给一行提示说明「没识别到」以及文件夹该怎么打开。
+          showDropFeedback(context, getLocalizations(context).drop_no_media);
+          return;
+        }
+        // 连续拖入时先收掉上一条, 不要叠一摞 SnackBar。
+        showDropFeedback(
+          context,
+          getLocalizations(context).drop_files_loaded(playQueue.playQueue.length),
+        );
 
         useAppStore().updateAutoPlay(true);
         usePlayQueueStore().update(
@@ -451,4 +461,22 @@ class Player extends HookWidget {
       ),
     );
   }
+}
+
+/// 拖放的轻量反馈：一行 SnackBar，3 秒自动消失。
+///
+/// `Scaffold` 在 `Home`，播放页用根部的 `ScaffoldMessenger`；先收掉上一条，
+/// 连续拖入多个文件时不会叠成一摞。测试环境没有 messenger 时静默跳过。
+void showDropFeedback(BuildContext context, String message) {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  if (messenger == null) return;
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(message),
+        duration: const Duration(seconds: 3),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
 }

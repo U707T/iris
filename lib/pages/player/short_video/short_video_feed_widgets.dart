@@ -219,7 +219,6 @@ class ShortVideoFeedFooter extends HookWidget {
                         ],
                       );
                       return Text(
-                        '${currentFeedIndex + 1}/${items.length} · '
                         '${formatDurationToMinutes(display)} / '
                         '${formatDurationToMinutes(duration)}',
                         style: metaStyle,
