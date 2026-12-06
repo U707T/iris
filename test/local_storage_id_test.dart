@@ -52,4 +52,34 @@ void main() {
     expect(store.state.favorites.length, 2, reason: '同 id 的兄弟项还在，收藏不能清');
     expect(store.state.currentStorage, isNull);
   });
+
+  test('浏览同 id 的 B 时删除 A，不清空 B 的 currentStorage/currentPath', () async {
+    final store = StorageStore();
+    final a = LocalStorage(
+      id: localStorageId,
+      type: StorageType.internal,
+      name: 'A',
+      basePath: ['/storage/emulated/0'],
+    );
+    final b = LocalStorage(
+      id: localStorageId,
+      type: StorageType.sdcard,
+      name: 'B',
+      basePath: ['/sdcard'],
+    );
+
+    store.set(
+      StorageState(
+        storages: [a, b],
+        currentStorage: b,
+        currentPath: const ['movies'],
+      ),
+    );
+
+    await store.removeStorage(a);
+
+    expect(store.state.storages.map((s) => s.name), ['B']);
+    expect(store.state.currentStorage?.name, 'B', reason: '删 A 不能把 B 的当前存储清空');
+    expect(store.state.currentPath, ['movies']);
+  });
 }

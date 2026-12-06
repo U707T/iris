@@ -69,6 +69,14 @@ class StorageStore extends PersistentStore<StorageState> {
     // 只有「删完之后没有同 id 存储了」才清理该 id 的收藏；
     // 否则留着兄弟存储的收藏（它们还指向仍然存在的存储）。
     final stillExists = storages.any((s) => s.id == storage.id);
+    // 当前存储也按「实例」判断：历史数据里可能有多条 id='local' 的本地文件夹，
+    // 浏览 B 时删除同 id 的 A 不能把 B 的 currentStorage/currentPath 清掉。
+    // （Storage 是 Freezed 值类型，== 比较全部字段；index<0 的兜底分支会删掉
+    // 所有同 id 条目，此时同 id 的当前存储也一定被删了。）
+    final current = state.currentStorage;
+    final removedCurrentStorage =
+        current != null &&
+        (current == storage || (index < 0 && current.id == storage.id));
     set(
       state.copyWith(
         storages: storages,
@@ -77,12 +85,8 @@ class StorageStore extends PersistentStore<StorageState> {
             : state.favorites
                   .where((f) => f.storageId != storage.id)
                   .toList(),
-        currentStorage: state.currentStorage?.id == storage.id
-            ? null
-            : state.currentStorage,
-        currentPath: state.currentStorage?.id == storage.id
-            ? const []
-            : state.currentPath,
+        currentStorage: removedCurrentStorage ? null : current,
+        currentPath: removedCurrentStorage ? const [] : state.currentPath,
       ),
     );
     await save(state);
