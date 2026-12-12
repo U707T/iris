@@ -1,3 +1,27 @@
+## 未发布
+
+### 修复
+
+* **桌面短视频模式播放途中整窗消失（进程被 `__fastfail` 杀掉）。** 崩溃转储显示 `media_kit_video_plugin.dll` 在光栅线程弹外部纹理时
+  `std::unordered_map::at()` 命不中纹理 id，抛出 `std::out_of_range`，异常穿过 `noexcept` 边界 → `std::terminate` → `abort()` →
+  `__fastfail(7)`（WER 里是 `0xc0000409` / BEX64，模块名却指向 `flutter_windows.dll`）。这是 `media_kit_video` 2.0.1 的竞态：它先发布
+  纹理 id、后把描述符放进 map（`~VideoOutput` 里顺序反过来），光栅线程刚好在中间进来就会踩空。短视频模式同时养着三个
+  `Player` + `VideoController`，切换视频时纹理反复重建，命中概率比普通播放高得多。
+  上游 issue <https://github.com/media-kit/media-kit/issues/1484> 仍开着、没有修复版本，所以这里改为使用
+  `third_party/media_kit_video`（2.0.1 的本地副本，只改 `windows/video_output.cc`）：id 等 map 填好之后再发布、销毁前先撤掉 id、
+  所有查找改用 `find()`（缺条目返回空描述符 = 少画一帧，不再抛异常）。补丁说明与移除步骤见该目录下的 `PATCH.md`。
+* **短视频的播放错误卡片能看出原因。** 以前池里只记一条错误文本，卡片永远写「播放失败」，也不区分「装载失败」和「播放中断」。
+  现在槽位保留原始错误对象与运行期标记，与主播放界面同口径：装载期失败按「播放失败」+ 一行短原因（超时 / 文件不存在 / 网络 /
+  解码），后端 error 流按「播放中断」显示，重试仍走同一个 `reopen`。新增用例覆盖两种错误与重试清空。
+
+### 已知问题
+
+* **关窗时仍可能闪退（与上面不是同一条）。** 本机用 2.9.1 便携版复现 5/5：窗口关闭流程里 `FlutterWindow::Destroy` 调用
+  `USER32!DestroyWindow`，它同步派发的消息又回到应用窗口过程，经 `FlutterDesktopViewControllerHandleTopLevelWindowProc` 触到
+  `FlutterWindowsView::GetEngine()`——此时 `FlutterWindowsViewController::Destroy` 已经把 `view_` 置空，于是读 `[NULL+0x10]`
+  （`0xc0000005`，随后 `0xc000041d`）。这一条在 Flutter 引擎的 embedder 里，应用侧只是按契约转发消息，需要引擎侧修复；
+  暂未在本次改动中处理，正在收集复现条件。
+
 ## v2.9.1
 
 ### 修复

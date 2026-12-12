@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iris/models/file.dart';
@@ -157,9 +158,48 @@ void main() {
     gate.complete();
     await tester.pump();
     expect(slot.error, 'cannot decode');
+    // 后端 error 流是运行期错误: 错误卡片要显示「播放中断」并带一行原因。
+    expect(slot.errorDetail, 'cannot decode');
+    expect(slot.errorIsRuntime, isTrue);
     expect(slot.initializing, isFalse);
     expect(slot.played, isFalse);
     expect((slot.player as _Player).plays, 0);
+    pool.dispose();
+    await tester.pump();
+  });
+
+  testWidgets('load failures keep the original error and retry clears it', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    final slot = _slot();
+    var failing = true;
+    final pool = ShortVideoPool(
+      buildMedia: (file) => Media(file.uri),
+      initialSlots: [slot],
+      writeProgress: (_) async {},
+      loadSlot: (_, _) async {
+        if (failing) throw const FileSystemException('cannot open /broken.mp4');
+      },
+    );
+    pool.reconcile(0, [_item('/broken.mp4')]);
+    pool.applyPending();
+    await tester.pump();
+    expect(slot.error, contains('cannot open /broken.mp4'));
+    // 装载期错误保留原始对象 (错误卡片据此映射为「文件不存在」这类短原因),
+    // 且必须标记为非运行期, 否则文案会说成「播放中断」。
+    expect(slot.errorDetail, isA<FileSystemException>());
+    expect(slot.errorIsRuntime, isFalse);
+
+    failing = false;
+    pool.reopen(slot);
+    expect(slot.error, isNull);
+    expect(slot.errorDetail, isNull);
+    expect(slot.errorIsRuntime, isFalse);
+    await tester.pump();
+    await tester.pump();
+    expect(slot.error, isNull);
+    expect(slot.errorDetail, isNull);
     pool.dispose();
     await tester.pump();
   });

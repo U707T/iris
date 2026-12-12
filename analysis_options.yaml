@@ -36,3 +36,5 @@ analyzer:
     - windows/**
     - macos/**
     - linux/**
+    # media_kit_video 的上游副本 (只打了 C++ 补丁), 不参与本项目的静态检查。
+    - third_party/**

@@ -57,6 +57,14 @@ class ShortVideoSlot {
 
   /// 装载失败原因 (null = 正常), 由界面显示 + 重试
   String? error;
+
+  /// 错误的原始对象: 错误卡片据此显示一行可读原因 (空则只显示标题)。
+  /// 与主播放界面同口径 —— 只有文本时用户看到的永远是「播放失败」。
+  Object? errorDetail;
+
+  /// true = 运行期可恢复错误 (后端 error 流), false = 装载期致命错误。
+  bool errorIsRuntime = false;
+
   StreamSubscription<String>? errorSubscription;
 }
 
@@ -133,6 +141,8 @@ class ShortVideoPool extends ChangeNotifier {
     slot.initializing = false;
     slot.played = false;
     slot.error = null;
+    slot.errorDetail = null;
+    slot.errorIsRuntime = false;
     if (!slot._stopping && (slot._hasMedia || slot._busy)) {
       slot._pendingStop = true;
     }
@@ -418,6 +428,10 @@ class ShortVideoPool extends ChangeNotifier {
         slot.initializing = false;
         slot.played = false;
         slot.error = message;
+        // 后端 error 流 = 运行期错误: 保留原始对象给错误卡片, 并让文案显示
+        // 「播放中断」而不是「播放失败」(与主界面 PlaybackLoadSession 一致)。
+        slot.errorDetail = message;
+        slot.errorIsRuntime = true;
         notifyListeners();
       });
     }
@@ -482,6 +496,10 @@ class ShortVideoPool extends ChangeNotifier {
       if (!disposed && token == slot.token) {
         slot.initializing = false;
         slot.error = e.toString();
+        // 装载期错误: 保留原始对象, 文案按「播放失败」显示, 并给出可读原因
+        // (超时 / 文件不存在 / 网络 / 解码 ...)。
+        slot.errorDetail = e;
+        slot.errorIsRuntime = false;
         notifyListeners();
       }
     }
@@ -492,6 +510,8 @@ class ShortVideoPool extends ChangeNotifier {
   void reopen(ShortVideoSlot slot) {
     if (disposed) return;
     slot.error = null;
+    slot.errorDetail = null;
+    slot.errorIsRuntime = false;
     slot.initializing = true;
     slot.played = false;
     slot.pendingOpen = true;

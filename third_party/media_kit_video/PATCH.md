@@ -1,0 +1,54 @@
+# media_kit_video 2.0.1 (local fork)
+
+This directory is a verbatim copy of [`media_kit_video` 2.0.1](https://pub.dev/packages/media_kit_video/versions/2.0.1)
+(the `example/` directory was removed; nothing else was touched) plus one C++ fix in
+`windows/video_output.cc`.
+
+## Why
+
+On Windows the plugin can kill the whole process while a video is being painted.
+`VideoOutput` publishes its `texture_id_` **before** the descriptor that id refers to is
+inserted into `textures_` / `pixel_buffer_textures_`, and `~VideoOutput()` clears those maps
+**before** it clears `texture_id_`. The raster thread may therefore run the external-texture
+populate callback in that window, see a non-zero id that is missing from the map, and
+`unordered_map::at()` throws `std::out_of_range`. Nothing catches it, so the process dies in
+`abort()` → `__fastfail` (`0xC0000409`, BEX64 "STACK_BUFFER_OVERRUN").
+
+In IRIS this is easy to hit: short video mode keeps three `Player`/`VideoController` pairs
+alive and re-creates textures whenever a video with a different resolution is opened or a
+pool slot is disposed. A crash dump from a real install showed exactly this:
+
+```
+media_kit_video_plugin.dll  std::_Xout_of_range("invalid unordered_map<K, T> key")
+  ← flutter::ExternalTextureD3d::PopulateTexture
+  ← flutter::FlutterWindowsTextureRegistrar::PopulateTexture
+  ← flutter::EmbedderExternalTextureGL::ResolveTextureImpeller
+  ← flutter::TextureLayer::Paint   (raster thread)
+  ← std::terminate ← abort ← int 29h        (0xC0000409, fastfail code 7)
+```
+
+Upstream report (still open, no release with a fix): <https://github.com/media-kit/media-kit/issues/1484>.
+`media_kit_video` 2.0.1 is the newest published version, so there is nothing to upgrade to.
+
+## What changed (only `windows/video_output.cc`)
+
+Every edit is marked `[iris patch]` in the source. In short:
+
+1. `Resize()` — takes the old id under `textures_mutex_` and clears `texture_id_` **before**
+   unregistering/rebuilding the surface, and publishes the new id only after the new
+   descriptor is in the maps.
+2. `~VideoOutput()` — clears `texture_id_` under the lock before the unregister callback
+   empties the maps.
+3. `Render()`, `CheckAndResize()` and both texture populate callbacks — `find()` instead of
+   `at()`, so a missing descriptor returns `nullptr` (one unpainted frame) instead of
+   throwing.
+4. Same treatment for the S/W (pixel buffer) path, which had the identical `.at()` pattern.
+
+Dart-side behaviour, public API and the other platform implementations are unchanged.
+
+## Removing the fork
+
+Delete this directory, drop the `dependency_overrides` entry in the root `pubspec.yaml`,
+regenerate `pubspec.lock`, and remove `third_party/**` from `analysis_options.yaml`. Do that
+once a `media_kit_video` release includes a fix for #1484 (check its changelog for
+`out_of_range` / texture callback changes).
