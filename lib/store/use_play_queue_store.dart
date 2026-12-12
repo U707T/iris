@@ -240,7 +240,7 @@ class PlayQueueStore extends PersistentStore<PlayQueueState> {
           // 两个 store 的加载顺序把 autoPlay 冲掉。见 globals.autoPlayOnLaunch。
           globals.autoPlayOnLaunch = true;
           await useAppStore().updateAutoPlay(true);
-          return PlayQueueState(
+          final state = PlayQueueState(
             playQueue: [
               PlayQueueItem(
                 file: fileItemFromUri(
@@ -253,6 +253,11 @@ class PlayQueueStore extends PersistentStore<PlayQueueState> {
             ],
             currentIndex: 0,
           );
+          // 与桌面 / 在线两条路径一致：从 Intent 打开的目标也要立刻落盘。
+          // 少了这一步，「打开方式 → IRIS」播放后直接退出，下次启动会回到
+          // 上一次的队列，而 autoPlay 已经是 true，于是自动播的是旧文件。
+          await persistence.save(state);
+          return state;
         }
       }
     } catch (e) {
