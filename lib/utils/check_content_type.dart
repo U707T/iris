@@ -14,11 +14,17 @@ class Formats {
     'flac',
     'm4a',
     'midi',
+    // MP2 是 MPEG-1/2 音频层 II（广播与老素材常见）。它以前在视频表里，
+    // 于是 .mp2 音频会走视频分支（黑屏 + 没有封面，还会进短视频模式）。
+    'mp2',
     'mp3',
     'mpc',
     'oga',
     'ogg',
     'opus',
+    // `.raw` 既可能是 RAW 音频也可能是相机 RAW 照片。两条表里都出现过，
+    // 而 audio 先查，所以实际一直按音频处理 —— 保留这个既有行为，
+    // 图片表里不再重复声明（重复声明只会让人误以为它会按图片处理）。
     'raw',
     'spx',
     'tak',
@@ -48,7 +54,6 @@ class Formats {
     'mkv',
     'mng',
     'mov',
-    'mp2',
     'mp4',
     'mpe',
     'mpeg',
@@ -81,7 +86,6 @@ class Formats {
     'pgm',
     'png',
     'ppm',
-    'raw',
     'svg',
     'tiff',
     'webp',

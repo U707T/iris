@@ -25,6 +25,15 @@ void main() {
     );
   });
 
+  test('.mp2 是音频（MPEG 音频层 II），不是视频', () {
+    expect(mediaTypeOf('/radio/show.mp2'), ContentType.audio);
+    expect(fileItemFromUri('/radio/show.mp2').type, ContentType.audio);
+  });
+
+  test('.raw 沿用既有归类：先命中音频表，按音频处理', () {
+    expect(mediaTypeOf('/music/take.raw'), ContentType.audio);
+  });
+
   test('未知扩展名是 other，不是 video', () {
     expect(
       fileItemFromUri('/tmp/notes.txt', name: 'notes.txt').type,

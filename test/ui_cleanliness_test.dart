@@ -143,6 +143,27 @@ void main() {
       ),
       '42%',
     );
+    // 音频也续播（历史里同样有 position / duration），不能只有视频显示百分比
+    expect(
+      playbackProgressLabel(
+        _progress(
+          position: const Duration(minutes: 1),
+          duration: const Duration(minutes: 4),
+          type: ContentType.audio,
+        ),
+      ),
+      '25%',
+    );
+    expect(
+      playbackProgressLabel(
+        _progress(
+          position: const Duration(minutes: 1),
+          duration: const Duration(minutes: 4),
+          type: ContentType.image,
+        ),
+      ),
+      isNull,
+    );
   });
 
   testWidgets('空状态给的是入口，不再摆一条空控制栏', (tester) async {
@@ -180,17 +201,16 @@ void main() {
   });
 }
 
-Progress _progress({required Duration position, required Duration duration}) =>
-    Progress(
-      dateTime: DateTime(2026, 11, 12),
-      position: position,
-      duration: duration,
-      file: const FileItem(
-        name: 'a.mkv',
-        uri: 'a.mkv',
-        type: ContentType.video,
-      ),
-    );
+Progress _progress({
+  required Duration position,
+  required Duration duration,
+  ContentType type = ContentType.video,
+}) => Progress(
+  dateTime: DateTime(2026, 11, 12),
+  position: position,
+  duration: duration,
+  file: FileItem(name: 'a.mkv', uri: 'a.mkv', type: type),
+);
 
 Widget _app(Widget child) {
   final theme = getTheme(
