@@ -18,11 +18,18 @@ class StoragesList extends HookWidget {
   Widget build(BuildContext context) {
     final t = getLocalizations(context);
 
+    // 面板内「重试」只需递增计数：失败时模块级缓存已被清掉，重建 Future 就会重查。
+    final discoveryRetry = useState(0);
     final localStoragesFuture = useMemoized(
-      () async => await getLocalStorages(context),
-      [],
+      () => discoverLocalStorages(context),
+      [discoveryRetry.value],
     );
-    final localStorages = useFuture(localStoragesFuture).data ?? [];
+    final localStoragesState = useFuture(
+      localStoragesFuture,
+      preserveState: false,
+    );
+    final localStorages =
+        localStoragesState.data?.storages ?? const <LocalStorage>[];
 
     final storages = useStorageStore().select(
       context,
@@ -35,6 +42,18 @@ class StoragesList extends HookWidget {
     ]);
 
     if (allStorages.isEmpty) {
+      if (localStoragesState.connectionState == ConnectionState.waiting) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      // 枚举超时 / 失败 != 没有磁盘：给出可重试的错误态，别把「没读到」说成
+      // 「暂无存储」。
+      if (localStoragesState.data?.failed ?? false) {
+        return PanelError(
+          label: t.local_storages_unavailable,
+          retryLabel: t.retry,
+          onRetry: () => discoveryRetry.value++,
+        );
+      }
       return PanelEmpty(label: t.no_storages);
     }
 

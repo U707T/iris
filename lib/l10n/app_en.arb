@@ -322,5 +322,7 @@
         "type": "int"
       }
     }
-  }
+  },
+  "local_storages_unavailable": "Timed out or failed to read local drives. Try again",
+  "storage_unavailable": "Storage unavailable"
 }

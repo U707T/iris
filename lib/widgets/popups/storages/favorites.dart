@@ -23,10 +23,15 @@ class Favorites extends HookWidget {
     );
 
     final localStoragesFuture = useMemoized(
-      () async => await getLocalStorages(context),
+      () => discoverLocalStorages(context),
       [],
     );
-    final localStorages = useFuture(localStoragesFuture).data ?? [];
+    final localStoragesState = useFuture(localStoragesFuture);
+    final localStorages =
+        localStoragesState.data?.storages ?? const <LocalStorage>[];
+    // 本地磁盘这一轮枚举超时 / 失败：收藏找不到存储不是「存储被删了」，
+    // 而是暂时读不到 —— 行要给出原因，不能静默变成点不动的死行。
+    final bool localDiscoveryFailed = localStoragesState.data?.failed ?? false;
 
     Storage? findStorage(Favorite favorite) {
       final storage = useStorageStore().findById(favorite.storageId);
@@ -68,7 +73,9 @@ class Favorites extends HookWidget {
         return MediaRow(
           icon: Icons.star_rounded,
           title: favorite.path.last,
-          meta: storage == null ? null : pathOf(favorite, storage),
+          meta: storage == null
+              ? (localDiscoveryFailed ? t.storage_unavailable : null)
+              : pathOf(favorite, storage),
           menu: PopupMenuButton<StorageOptions>(
             tooltip: t.menu,
             clipBehavior: Clip.hardEdge,

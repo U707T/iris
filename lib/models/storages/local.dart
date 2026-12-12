@@ -23,8 +23,8 @@ import 'package:iris/models/file.dart';
 import 'package:iris/utils/check_content_type.dart';
 import 'package:saf_util/saf_util.dart';
 
-/// 本地存储发现结果的模块级缓存（见 [getLocalStorages]）。
-Future<List<LocalStorage>>? _localStoragesCache;
+/// 本地存储发现结果的模块级缓存（见 [discoverLocalStorages]）。
+Future<LocalStorageDiscovery>? _localStoragesCache;
 DateTime? _localStoragesCachedAt;
 
 /// 成功结果缓存 60 秒：启动路径与三个弹层各调一次，Windows 上每次都要查
@@ -34,16 +34,38 @@ const Duration _localStoragesCacheTtl = Duration(seconds: 60);
 /// 后台枚举的整体上限。超过就放弃本轮（不缓存空结果，下次再试）。
 const Duration _localStoragesDiscoveryTimeout = Duration(seconds: 10);
 
-/// 发现运行时可见的本地/网络存储。
+/// 本地存储发现的结果。
+///
+/// 必须区分「确实没有磁盘」与「这一轮枚举失败 / 超时」：后者 [storages] 为空
+/// 只是因为没读到，面板要显示可重试的错误态，而不是「暂无存储」。
+class LocalStorageDiscovery {
+  const LocalStorageDiscovery({required this.storages, required this.failed});
+
+  final List<LocalStorage> storages;
+
+  /// 枚举超时或抛异常时为 true；此时 [storages] 不代表真实情况。
+  final bool failed;
+}
+
+/// 只关心存储列表的调用方（封面、收藏跳转）用这个：失败与「真的没有磁盘」
+/// 一样得到空列表。需要区分两者的界面请用 [discoverLocalStorages]。
+Future<List<LocalStorage>> getLocalStorages(BuildContext context) async {
+  final discovery = await discoverLocalStorages(context);
+  return discovery.storages;
+}
+
+/// 发现运行时可见的本地/网络存储，并保留「失败 / 超时」状态。
 ///
 /// **不能在 UI 线程同步枚举**：Windows 分支在任何 `await` 之前就同步调用
 /// `DrivesWindows().getDrives()` 与 `getNetworkShortcuts()`（同步 Win32 FFI），
 /// 已映射但当前不可达的网络盘要等网络重定向器超时才返回，首帧会被直接卡住。
 /// 现在枚举在后台 isolate 执行并有整体超时，成功结果做模块级缓存；
-/// 超时/失败返回空列表且不缓存，下一次打开存储面板会重试。
-Future<List<LocalStorage>> getLocalStorages(BuildContext context) {
+/// 超时/失败返回 `failed: true` 的空结果且不缓存，下一次打开存储面板会重试。
+Future<LocalStorageDiscovery> discoverLocalStorages(BuildContext context) {
   if (!isDesktop && !isAndroid) {
-    return Future.value(const <LocalStorage>[]);
+    return Future.value(
+      const LocalStorageDiscovery(storages: [], failed: false),
+    );
   }
 
   final cached = _localStoragesCache;
@@ -55,21 +77,37 @@ Future<List<LocalStorage>> getLocalStorages(BuildContext context) {
   }
 
   final t = getLocalizations(context);
-  late final Future<List<LocalStorage>> future;
+  late final Future<LocalStorageDiscovery> future;
+
+  // 只清自己这一份：并发调用时后到的失败不能把别人的成功缓存清掉。
+  void dropFailedCache() {
+    if (identical(_localStoragesCache, future)) {
+      _localStoragesCache = null;
+      _localStoragesCachedAt = null;
+    }
+  }
+
   future =
       _discoverLocalStorages(
         networkStorageLabel: t.network_storage,
         localStorageLabel: t.local_storage,
         usbStorageLabel: t.usb_storage,
-      ).then((storages) {
-        if (storages != null) return storages;
-        // 枚举超时 / 失败：清掉缓存让下一次调用重试，而不是把空列表缓存一分钟。
-        if (identical(_localStoragesCache, future)) {
-          _localStoragesCache = null;
-          _localStoragesCachedAt = null;
-        }
-        return const <LocalStorage>[];
-      });
+      ).then(
+        (storages) {
+          if (storages != null) {
+            return LocalStorageDiscovery(storages: storages, failed: false);
+          }
+          // 枚举超时 / 失败：清掉缓存让下一次调用重试，而不是把失败缓存一分钟。
+          dropFailedCache();
+          return const LocalStorageDiscovery(storages: [], failed: true);
+        },
+        // 非 Windows 桌面的 `DisksRepository().query` 失败也不能把异常抛给界面。
+        onError: (Object error) {
+          logger('Error discovering local storages: $error');
+          dropFailedCache();
+          return const LocalStorageDiscovery(storages: [], failed: true);
+        },
+      );
   _localStoragesCache = future;
   _localStoragesCachedAt = DateTime.now();
   return future;

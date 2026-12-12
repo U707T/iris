@@ -322,5 +322,7 @@
         "type": "int"
       }
     }
-  }
+  },
+  "local_storages_unavailable": "读取本地磁盘超时或失败，请重试",
+  "storage_unavailable": "存储不可用"
 }
