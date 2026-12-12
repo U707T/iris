@@ -218,7 +218,10 @@ Win32Window::MessageHandler(HWND hwnd,
       return 0;
   }
 
-  return DefWindowProc(window_handle_, message, wparam, lparam);
+  // 用实参 hwnd: WM_DESTROY 已经把 window_handle_ 置空, 之后拆除阶段仍会有
+  // 消息进来 (例如子窗口销毁的 WM_PARENTNOTIFY), 再拿空句柄调 DefWindowProc
+  // 全靠系统容错, 直接用 hwnd 更稳。
+  return DefWindowProc(hwnd, message, wparam, lparam);
 }
 
 void Win32Window::Destroy() {

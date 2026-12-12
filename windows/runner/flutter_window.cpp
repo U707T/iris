@@ -41,7 +41,17 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::OnDestroy() {
   if (flutter_controller_) {
-    flutter_controller_ = nullptr;
+    // 先把指针摘空、再销毁控制器。
+    //
+    // `flutter_controller_ = nullptr` 走的是 unique_ptr 的 reset(): 它先析构
+    // 对象、再把指针置空。而控制器析构时 Flutter 会 DestroyWindow(视图子窗口),
+    // 这一步会同步把 WM_PARENTNOTIFY(0x210) 派发回本窗口的 MessageHandler;
+    // 那一刻 flutter_controller_ 还非空、控制器里的 view_ 却已经被置空, 于是
+    // 转发下去就变成解引用空指针: flutter_windows.dll+0x1e220 (GetEngine 读
+    // [NULL+0x10]), 0xc0000005, 紧随其后 0xc000041d。release() 立刻置空, 拆除
+    // 期间的窗口消息就不会再交给正在销毁的控制器。
+    auto* controller = flutter_controller_.release();
+    delete controller;
   }
 
   Win32Window::OnDestroy();
@@ -63,7 +73,10 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
 
   switch (message) {
     case WM_FONTCHANGE:
-      flutter_controller_->engine()->ReloadSystemFonts();
+      // 窗口拆除阶段 flutter_controller_ 已经为空, 这里不能再碰引擎。
+      if (flutter_controller_) {
+        flutter_controller_->engine()->ReloadSystemFonts();
+      }
       break;
   }
 

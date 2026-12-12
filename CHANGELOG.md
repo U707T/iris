@@ -13,14 +13,11 @@
 * **短视频的播放错误卡片能看出原因。** 以前池里只记一条错误文本，卡片永远写「播放失败」，也不区分「装载失败」和「播放中断」。
   现在槽位保留原始错误对象与运行期标记，与主播放界面同口径：装载期失败按「播放失败」+ 一行短原因（超时 / 文件不存在 / 网络 /
   解码），后端 error 流按「播放中断」显示，重试仍走同一个 `reopen`。新增用例覆盖两种错误与重试清空。
-
-### 已知问题
-
-* **关窗时仍可能闪退（与上面不是同一条）。** 本机用 2.9.1 便携版复现 5/5：窗口关闭流程里 `FlutterWindow::Destroy` 调用
-  `USER32!DestroyWindow`，它同步派发的消息又回到应用窗口过程，经 `FlutterDesktopViewControllerHandleTopLevelWindowProc` 触到
-  `FlutterWindowsView::GetEngine()`——此时 `FlutterWindowsViewController::Destroy` 已经把 `view_` 置空，于是读 `[NULL+0x10]`
-  （`0xc0000005`，随后 `0xc000041d`）。这一条在 Flutter 引擎的 embedder 里，应用侧只是按契约转发消息，需要引擎侧修复；
-  暂未在本次改动中处理，正在收集复现条件。
+* **关窗时闪退（`0xc0000005` → `0xc000041d`）。** 关闭窗口时 `~FlutterViewController` 会 `DestroyWindow` 掉 Flutter 视图子窗口（
+  Flutter 视图本身就是本窗口的子窗口），它同步派发的 `WM_PARENTNOTIFY` 又回到本窗口的 `MessageHandler`；此时 `flutter_controller_`
+  还非空（`= nullptr` 是先析构再置空），而控制器里的 `view_` 已被引擎置空，转发的消息就在 `flutter_windows.dll+0x1e220` 读
+  `[NULL+0x10]`（本机 5/5 复现）。现在先 `release()` 摘掉指针再销毁控制器，拆除期间不再把窗口消息交给正在销毁的控制器；
+  `WM_FONTCHANGE` 补了空指针判断，`DefWindowProc` 改用实参 `hwnd`。
 
 ## v2.9.1
 
