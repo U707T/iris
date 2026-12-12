@@ -6,7 +6,6 @@ import 'package:iris/models/store/play_queue_state.dart';
 import 'package:iris/store/state_decoders.dart';
 import 'package:iris/utils/check_content_type.dart';
 import 'package:iris/utils/queue_persistence.dart';
-import 'package:path/path.dart' as p;
 
 /// 播放队列 / 历史备份的格式标记。
 ///
@@ -199,7 +198,20 @@ List<FileItem> _decodePlaylist(String content) {
     if (mediaTypeOf(path) == ContentType.other) continue;
     if (!seen.add(path)) continue;
 
-    files.add(fileItemFromUri(path, name: p.basename(path)));
+    files.add(fileItemFromUri(path, name: _playlistEntryName(path)));
   }
   return files;
+}
+
+/// m3u / m3u8 条目的显示名。
+///
+/// 播放列表是跨平台传的：Windows 导出的 `D:\v\ep1.mkv` 在 Android / Linux 上
+/// 不是 host 路径，`p.basename` 会把整行当成文件名，导入后列表标题变成一整条
+/// 路径。这里两个分隔符都认，取最后一段（与平台无关）。
+String _playlistEntryName(String path) {
+  final int slash = path.lastIndexOf('/');
+  final int backslash = path.lastIndexOf(r'\');
+  final int index = slash > backslash ? slash : backslash;
+  if (index < 0 || index + 1 >= path.length) return path;
+  return path.substring(index + 1);
 }
