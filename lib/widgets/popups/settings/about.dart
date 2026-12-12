@@ -63,6 +63,8 @@ class About extends HookWidget {
     final updateMessage = useState<String?>(null);
     final resetBusy = useState(false);
     final resetMessage = useState<String?>(null);
+    final legacyBusy = useState(false);
+    final legacyMessage = useState<String?>(null);
     final stores = <(PersistenceStoreKind, PersistentStore<dynamic>)>[
       (PersistenceStoreKind.settings, useAppStore()),
       (PersistenceStoreKind.playQueue, usePlayQueueStore()),
@@ -73,10 +75,12 @@ class About extends HookWidget {
       for (final (kind, store) in stores)
         ?PersistenceHealth.failureFor(kind, store),
     ];
-    // 旧版加密存储的迁移没读出来：不影响读写，只给一条提示，不给重置入口。
-    final legacyMigrationNotices = [
+    // 旧版加密存储里还有没搬过来的数据：不影响读写，给一条不阻塞的提示和
+    // 一个「重试迁移」入口，但不提供「归档重置」这类破坏性入口。
+    final legacyMigrations = [
       for (final (kind, store) in stores)
-        if (store.legacyMigrationError != null) persistenceStoreLabel(t, kind),
+        if (store.hasPendingLegacyData)
+          (label: persistenceStoreLabel(t, kind), store: store),
     ];
 
     useEffect(() {
@@ -101,6 +105,26 @@ class About extends HookWidget {
         resetMessage.value = t.persistence_retry_failed('$label: $e');
       } finally {
         if (context.mounted) resetBusy.value = false;
+      }
+    }
+
+    Future<void> retryLegacyMigration(
+      PersistentStore<dynamic> store,
+      String label,
+    ) async {
+      legacyBusy.value = true;
+      legacyMessage.value = null;
+      try {
+        final migrated = await store.retryLegacyMigration();
+        if (!context.mounted) return;
+        legacyMessage.value = migrated
+            ? t.legacy_migration_done(label)
+            : t.legacy_migration_nothing(label);
+      } catch (e) {
+        if (!context.mounted) return;
+        legacyMessage.value = t.legacy_migration_failed(label, '$e');
+      } finally {
+        if (context.mounted) legacyBusy.value = false;
       }
     }
 
@@ -245,14 +269,36 @@ class About extends HookWidget {
               ),
             ),
           ),
-        for (final label in legacyMigrationNotices)
+        for (final pending in legacyMigrations)
           Padding(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+            padding: const EdgeInsets.fromLTRB(24, 0, 12, 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    t.legacy_migration_pending(pending.label),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: legacyBusy.value
+                      ? null
+                      : () => retryLegacyMigration(pending.store, pending.label),
+                  child: Text(t.legacy_migration_retry),
+                ),
+              ],
+            ),
+          ),
+        if (legacyMessage.value != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 12, 8),
             child: Text(
-              t.legacy_migration_skipped(label),
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+              legacyMessage.value!,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
             ),
           ),
         PanelSection(
@@ -287,11 +333,14 @@ class About extends HookWidget {
                     // 查不到 != 已是最新：行内留一个可再点一次的失败标记，
                     // 原因用 SnackBar 给全（行内只有一行宽度）。
                     updateMessage.value = t.update_check_failed;
-                    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                      SnackBar(
-                        content: Text(t.update_check_failed_reason(reason)),
-                      ),
-                    );
+                    // 连点「检查更新」时先收掉上一条，不要叠一摞 SnackBar。
+                    ScaffoldMessenger.maybeOf(context)
+                      ?..hideCurrentSnackBar()
+                      ..showSnackBar(
+                        SnackBar(
+                          content: Text(t.update_check_failed_reason(reason)),
+                        ),
+                      );
                 }
               },
             ),

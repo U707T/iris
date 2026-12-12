@@ -337,10 +337,38 @@
   "update_error_network": "网络不可用或超时",
   "update_error_server": "服务器返回异常",
   "update_error_metadata": "版本信息不完整",
-  "legacy_migration_skipped": "「{store}」的旧版数据这一轮没能读出，已跳过迁移；原数据仍保留。",
-  "@legacy_migration_skipped": {
+  "legacy_migration_pending": "「{store}」的旧版数据还没迁移（原数据仍保留）",
+  "@legacy_migration_pending": {
     "placeholders": {
       "store": {
+        "type": "String"
+      }
+    }
+  },
+  "legacy_migration_retry": "重试迁移",
+  "legacy_migration_done": "「{store}」的旧版数据已迁移，当前状态已替换",
+  "@legacy_migration_done": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "legacy_migration_nothing": "「{store}」已经没有可迁移的旧版数据",
+  "@legacy_migration_nothing": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "legacy_migration_failed": "「{store}」迁移失败：{error}",
+  "@legacy_migration_failed": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      },
+      "error": {
         "type": "String"
       }
     }

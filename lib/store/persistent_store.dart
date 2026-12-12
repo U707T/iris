@@ -75,11 +75,29 @@ abstract class PersistentStore<T> extends Store<T> {
 
   Object? get saveError => _loadError ?? persistence.lastSaveError;
 
-  /// 旧版加密存储迁移这一轮没读出来的原因。
+  /// 旧版加密存储里是否还有没搬过来的数据。
   ///
   /// 与 [loadError] / [saveError] 分开：store 本身读写正常，只是旧数据没搬过来。
   /// 界面可以给一条不阻塞的提示，但不该提供「归档重置」这类破坏性入口。
+  bool get hasPendingLegacyData => persistence.legacyDataPending;
+
+  /// 最近一次旧版迁移读取失败的原因；null 表示能读到（或后端里没有数据）。
   Object? get legacyMigrationError => persistence.legacyMigrationError;
+
+  /// 用户在「关于」里点「重试迁移」：把旧版数据搬进当前后端并替换内存状态。
+  ///
+  /// 只有用户明确点击才会覆盖已存在的主档（自动迁移只在主档缺失时发生）。
+  /// 返回 false 表示旧后端里已经没有可迁移的数据。
+  Future<bool> retryLegacyMigration() async {
+    await ready;
+    final value = await persistence.migrateLegacy();
+    if (value == null) return false;
+    // 主档已经用旧数据重写成功：之前那次读失败不再成立（与 [retryLoad] 一致）。
+    _loadError = null;
+    persistence.clearSaveError();
+    set(value);
+    return true;
+  }
 
   /// Whether the underlying store can archive its raw source before a reset.
   bool get canArchiveFailedState =>

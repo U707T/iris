@@ -337,10 +337,38 @@
   "update_error_network": "no network or timed out",
   "update_error_server": "the server returned an error",
   "update_error_metadata": "incomplete release metadata",
-  "legacy_migration_skipped": "Could not read the legacy data for {store}; the migration was skipped and the original data is kept.",
-  "@legacy_migration_skipped": {
+  "legacy_migration_pending": "The legacy data for {store} has not been migrated yet (the original data is kept)",
+  "@legacy_migration_pending": {
     "placeholders": {
       "store": {
+        "type": "String"
+      }
+    }
+  },
+  "legacy_migration_retry": "Retry migration",
+  "legacy_migration_done": "Legacy data for {store} was migrated and replaced the current state",
+  "@legacy_migration_done": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "legacy_migration_nothing": "There is no legacy data left to migrate for {store}",
+  "@legacy_migration_nothing": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "legacy_migration_failed": "Migration failed for {store}: {error}",
+  "@legacy_migration_failed": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      },
+      "error": {
         "type": "String"
       }
     }

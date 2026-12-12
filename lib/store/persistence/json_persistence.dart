@@ -57,6 +57,12 @@ class JsonPersistence<T> {
   /// 既不代表主后端坏了，也不该让调用方拒绝写入。
   Object? legacyMigrationError;
 
+  /// 旧版加密存储里是否还有没搬过来的数据（读取失败也算：读不到就不能说迁完了）。
+  ///
+  /// 单独记一个标记而不是只看 [legacyMigrationError]：读取成功但主档已经写过
+  /// （迁移失败之后用户又改了设置）时，旧数据同样还留在后端里。
+  bool legacyDataPending = false;
+
   /// 保留底层持久化源，返回所有归档路径（无法导出的后端返回空列表）。
   Future<List<String>> preserveCorruptData() async {
     if (store is RecoverableKeyValueStore) {
@@ -71,16 +77,19 @@ class JsonPersistence<T> {
     try {
       var raw = await store.read(key);
 
-      if (raw == null && legacyStore != null && legacyKey != null) {
-        // 旧版加密存储的读取是独立的一次性迁移：secure storage 后端暂时不可用
-        // （DPAPI / keystore 故障）时只跳过这一轮迁移并保留原档，不能把整个
-        // store 判成坏档 —— 只有主后端 store.read(key) 失败才向上抛。
+      if (legacyStore != null && legacyKey != null) {
+        // 旧版加密存储的读取是独立的一次性迁移：每次都试读一次，这样主档已经
+        // 写过（迁移失败之后用户又改了设置）时也知道旧数据还在，提示与「重试
+        // 迁移」入口才不会只出现在出故障的那一次会话里。
+        // 读取失败只跳过这一轮迁移并保留原档，不能把整个 store 判成坏档 ——
+        // 只有主后端 store.read(key) 失败才向上抛。
         String? legacyRaw;
         try {
           legacyRaw = await legacyStore!.read(legacyKey!);
           legacyMigrationError = null;
         } catch (e) {
           legacyMigrationError = e;
+          legacyDataPending = true;
           logger(
             'Legacy migration skipped ($legacyKey): $e '
             '(old data kept, continuing with the main store)',
@@ -88,15 +97,23 @@ class JsonPersistence<T> {
         }
 
         if (legacyRaw != null) {
-          final value = _decode(legacyRaw);
-          // 先确认新后端写成功，再删旧数据；中途失败旧数据仍在。
-          await store.write(key, _encode(value));
-          try {
-            await legacyStore!.delete(legacyKey!);
-          } catch (e) {
-            logger('Legacy data delete failed ($legacyKey): $e');
+          if (raw == null) {
+            final value = _decode(legacyRaw);
+            // 先确认新后端写成功，再删旧数据；中途失败旧数据仍在。
+            await store.write(key, _encode(value));
+            try {
+              await legacyStore!.delete(legacyKey!);
+            } catch (e) {
+              logger('Legacy data delete failed ($legacyKey): $e');
+            }
+            legacyDataPending = false;
+            return value;
           }
-          return value;
+          // 主档已经有了（迁移失败期间写入的状态）：不自动覆盖，交给用户在
+          // 「关于 → 重试迁移」里决定，避免静默丢掉新写入的设置 / 队列 / 历史。
+          legacyDataPending = true;
+        } else if (legacyMigrationError == null) {
+          legacyDataPending = false;
         }
       }
 
@@ -104,6 +121,38 @@ class JsonPersistence<T> {
       return _decode(raw);
     } catch (e) {
       logger('Load $key failed: $e');
+      rethrow;
+    }
+  }
+
+  /// 把旧版加密存储里的数据搬进当前后端（关于页「重试迁移」用它）。
+  ///
+  /// 与 [load] 的自动迁移不同，这里**允许覆盖已存在的主档** —— 只有用户明确
+  /// 点击才会走到，因为自动覆盖会静默丢掉迁移失败之后新写入的状态。
+  /// 返回 null 表示旧后端里已经没有数据；失败会抛异常并记在
+  /// [legacyMigrationError] 里。
+  Future<T?> migrateLegacy() async {
+    if (legacyStore == null || legacyKey == null) return null;
+    try {
+      final legacyRaw = await legacyStore!.read(legacyKey!);
+      legacyMigrationError = null;
+      if (legacyRaw == null) {
+        legacyDataPending = false;
+        return null;
+      }
+      final value = _decode(legacyRaw);
+      await store.write(key, _encode(value));
+      try {
+        await legacyStore!.delete(legacyKey!);
+      } catch (e) {
+        logger('Legacy data delete failed ($legacyKey): $e');
+      }
+      legacyDataPending = false;
+      return value;
+    } catch (e) {
+      legacyMigrationError = e;
+      legacyDataPending = true;
+      logger('Legacy migration retry failed ($legacyKey): $e');
       rethrow;
     }
   }
