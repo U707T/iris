@@ -23,7 +23,11 @@ SDK、pub cache、分析器配置和临时目录应使用当前用户有写权�
 
 [短视频调度回归](../test/short_video_pool_scheduler_test.dart) 使用可控制完成时序的播放器替身，检查当前项优先、邻项串行、过期请求合并及后台卸载/恢复，包含后台停止出帧的生命周期场景；它不证明真实解码器和 GPU 资源占用。[目录扫描回归](../test/directory_scan_test.dart) 检查媒体筛选先于元数据读取、默认保留封面图片、枚举与批次取消，并用本地 HTTP 服务验证挂起的 WebDAV 搜索请求被取消。SAF 列表接口不支持中断已发出的平台调用，只能在返回后丢弃过期结果。
 
+[短视频错误分型回归](../test/short_video_pool_lifecycle_test.dart) 覆盖三类后端消息：装载期错误（作废本次 open、可重试）、播放中告警（只记日志、不盖错误卡片）、播放后中断（保留媒体与进度、重试续播而不是重建纹理）。它用替身播放器验证状态机，不证明真实 libmpv 在分辨率切换时的纹理行为。
+
 [持久化健康轮询回归](../test/persistence_health_test.dart) 检查无错误及同一错误持续时不触发重复重建，错误来源/内容变化及恢复时仍通知界面，卸载后取消轮询。[弹层生命周期回归](../test/popup_lifecycle_test.dart) 检查左右弹层在应用/主题重建与尺寸变化时只加载一次并保持滚动位置，小幅拖动回弹、越过阈值后实际弹出路由。它们不替代 Android SAF 与真实播放器验证。
+
+`third_party/media_kit_video` 是 `media_kit_video` 2.0.1 的本地副本，只改 `windows/video_output.cc`（见 [PATCH.md](../third_party/media_kit_video/PATCH.md)），用于规避上游 [media-kit#1484](https://github.com/media-kit/media-kit/issues/1484) 的纹理竞态闪退。它在 `analysis_options.yaml` 里被排除，不参与本项目的静态检查；升级该包前先确认上游是否已修复，修好后按 `PATCH.md` 的步骤移除副本与 `dependency_overrides`。
 
 ## CI 构建与签名
 

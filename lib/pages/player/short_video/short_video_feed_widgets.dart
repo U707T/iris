@@ -62,7 +62,9 @@ class ShortVideoPoolPage extends StatelessWidget {
         current.loadedFile == item.file &&
         !current.initializing &&
         !current.pendingOpen &&
-        current.error == null;
+        // 运行期中断 (错误卡片「播放中断」) 时画面仍是这条视频的最后一帧,
+        // 盖上黑布反而像加载失败; 只有装载期失败才遮住旧画面。
+        (current.error == null || current.errorIsRuntime);
     return ColoredBox(
       color: Colors.black,
       child: ClipRect(

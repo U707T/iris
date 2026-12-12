@@ -64,6 +64,14 @@ dev_dependencies:
   # flutter_hooks_lint: ^1.4.0
   # custom_lint: ^0.8.1
 
+# media_kit_video 2.0.1 的 Windows 纹理回调在分辨率变化时会抛
+# std::out_of_range 直接杀进程 (media-kit/media-kit#1484, 上游 main 仍未修)。
+# 本地副本只改 windows/video_output.cc, 说明与移除步骤见
+# third_party/media_kit_video/PATCH.md。
+dependency_overrides:
+  media_kit_video:
+    path: third_party/media_kit_video
+
 flutter:
   generate: true
   uses-material-design: true

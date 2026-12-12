@@ -84,6 +84,14 @@ class ShortVideoView extends HookWidget {
     final playbackError = context.select<MediaPlayer, String?>(
       (player) => player.error,
     );
+    // 与主播放界面一致: 错误卡片要能给出「无法播放 / 播放中断」和一行原因,
+    // 只显示泛化的标题时用户无法判断是文件、网络还是解码问题。
+    final playbackErrorDetail = context.select<MediaPlayer, Object?>(
+      (player) => player.errorDetail,
+    );
+    final playbackErrorIsRuntime = context.select<MediaPlayer, bool>(
+      (player) => player.errorIsRuntime,
+    );
 
     void commitPage(int page) {
       if (page < 0 || page >= items.length) return;
@@ -242,6 +250,8 @@ class ShortVideoView extends HookWidget {
               Positioned.fill(
                 child: PlaybackErrorOverlay(
                   fileName: items[currentFeedIndex].file.name,
+                  errorDetail: playbackErrorDetail,
+                  isRuntime: playbackErrorIsRuntime,
                   onRetry: () => context.read<MediaPlayer>().play(),
                 ),
               ),
@@ -339,9 +349,7 @@ class ShortVideoView extends HookWidget {
                   builder: (context, preview, _) => AnimatedSwitcher(
                     duration: const Duration(milliseconds: 150),
                     child: preview == null
-                        ? const SizedBox.shrink(
-                            key: ValueKey('no-volume-hint'),
-                          )
+                        ? const SizedBox.shrink(key: ValueKey('no-volume-hint'))
                         : Center(
                             key: const ValueKey('volume-hint'),
                             child: ShortVideoVolumeIndicator(volume: preview),

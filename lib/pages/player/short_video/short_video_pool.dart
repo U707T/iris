@@ -1,5 +1,7 @@
 import 'package:iris/hooks/player/playback_tls.dart';
 import 'package:iris/hooks/player/playback_history.dart';
+import 'package:iris/hooks/player/use_player_engine.dart'
+    show localOpenTimeout, networkOpenTimeout;
 
 import 'dart:async';
 import 'dart:io';
@@ -10,6 +12,7 @@ import 'package:iris/models/file.dart';
 import 'package:iris/models/progress.dart';
 import 'package:iris/store/use_app_store.dart';
 import 'package:iris/utils/logger.dart';
+import 'package:iris/utils/playback_error_reason.dart';
 import 'package:iris/utils/replay_gain.dart';
 import 'package:iris/utils/wait_for_first_frame.dart';
 import 'package:media_kit/media_kit.dart';
@@ -57,6 +60,13 @@ class ShortVideoSlot {
 
   /// 装载失败原因 (null = 正常), 由界面显示 + 重试
   String? error;
+
+  /// 错误的原始对象: 错误卡片据此显示一行可读原因 (空则只显示标题)。
+  Object? errorDetail;
+
+  /// true = 运行期可恢复错误 (播放中断), false = 装载期致命错误。
+  bool errorIsRuntime = false;
+
   StreamSubscription<String>? errorSubscription;
 }
 
@@ -133,6 +143,8 @@ class ShortVideoPool extends ChangeNotifier {
     slot.initializing = false;
     slot.played = false;
     slot.error = null;
+    slot.errorDetail = null;
+    slot.errorIsRuntime = false;
     if (!slot._stopping && (slot._hasMedia || slot._busy)) {
       slot._pendingStop = true;
     }
@@ -414,10 +426,32 @@ class ShortVideoPool extends ChangeNotifier {
     void listenForErrors() {
       slot.errorSubscription = slot.player.stream.error.listen((message) {
         if (disposed || token != slot.token) return;
+        // stop()/复用槽位时的报错属于正在卸载的旧媒体，不能算到新视频头上。
+        if (slot._stopping || slot._pendingStop) return;
+        // 仍在播放说明画面/声音没有中断: mpv 的日志级 error 里既有真正的
+        // 致命错误, 也有解码器/音频设备的瞬时告警; 能播的视频不要被一张
+        // 「无法播放」卡片盖住, 更不能因为一条日志就作废当前 open。
+        if (slot.player.state.playing) {
+          logger('Short video backend error while playing (ignored): $message');
+          return;
+        }
+        if (slot.played) {
+          // 已经播放过 = 运行期中断: 保留媒体与进度, 卡片显示「播放中断」,
+          // 重试只续播, 不重新 open (重建纹理会放大 media_kit 的纹理竞态)。
+          slot.initializing = false;
+          slot.error = message;
+          slot.errorDetail = message;
+          slot.errorIsRuntime = true;
+          notifyListeners();
+          return;
+        }
+        // 从未开始播放 = 装载失败: 作废本次 open, 界面给「无法播放」+ 重试。
         slot.token++;
         slot.initializing = false;
         slot.played = false;
         slot.error = message;
+        slot.errorDetail = message;
+        slot.errorIsRuntime = false;
         notifyListeners();
       });
     }
@@ -452,7 +486,16 @@ class ShortVideoPool extends ChangeNotifier {
         await ensurePlaybackTls(slot.player, file.uri);
         if (disposed || token != slot.token) return;
         listenForErrors();
-        await slot.player.open(buildMedia(file), play: false);
+        // open 必须有超时: 网络源卡在握手上时, 池里这个槽位会一直 _busy /
+        // initializing, 预载与当前项一起卡住 (主播放界面对应的超时见
+        // use_player_engine.dart)。超时按装载期失败处理, 界面给原因 + 重试。
+        await slot.player
+            .open(buildMedia(file), play: false)
+            .timeout(
+              isNetworkPlaybackSource(file.uri)
+                  ? networkOpenTimeout
+                  : localOpenTimeout,
+            );
         if (disposed || token != slot.token) return;
 
         // 使用包提供的输出就绪等待（有超时）后再放行播放与邻项。
@@ -482,6 +525,10 @@ class ShortVideoPool extends ChangeNotifier {
       if (!disposed && token == slot.token) {
         slot.initializing = false;
         slot.error = e.toString();
+        // 装载期错误: 保留原始对象, 文案按「无法播放」显示, 并给出可读原因
+        // (超时 / 文件不存在 / 网络 / 解码 ...)。
+        slot.errorDetail = e;
+        slot.errorIsRuntime = false;
         notifyListeners();
       }
     }
@@ -492,6 +539,8 @@ class ShortVideoPool extends ChangeNotifier {
   void reopen(ShortVideoSlot slot) {
     if (disposed) return;
     slot.error = null;
+    slot.errorDetail = null;
+    slot.errorIsRuntime = false;
     slot.initializing = true;
     slot.played = false;
     slot.pendingOpen = true;
@@ -501,6 +550,16 @@ class ShortVideoPool extends ChangeNotifier {
     // 立刻刷新界面 (收起错误卡片 / 显示加载指示)
     notifyListeners();
     _maybeSchedule();
+  }
+
+  /// 清除错误卡片 (运行期错误续播成功后调用), 不改变槽位的装载状态。
+  void clearError(ShortVideoSlot slot) {
+    if (disposed) return;
+    if (slot.error == null && slot.errorDetail == null) return;
+    slot.error = null;
+    slot.errorDetail = null;
+    slot.errorIsRuntime = false;
+    notifyListeners();
   }
 
   /// 等待视频输出初始化完成 (带超时兜底: 个别平台上视频输出不可用时也不能卡死)

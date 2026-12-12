@@ -44,6 +44,8 @@ class ShortVideoMediaKitPlayer extends MediaKitPlayer {
     required super.width,
     required super.height,
     super.error,
+    super.errorDetail,
+    super.errorIsRuntime,
     required super.saveProgress,
     required super.play,
     required super.pause,
@@ -175,6 +177,19 @@ MediaPlayer useShortVideoMediaKitPlayer(BuildContext context) {
   Future<void> play() async {
     final slot = pool.slotFor(pool.currentFeedIndex);
     if (slot == null) return;
+    // 运行期中断 (播放中的后端报错) 点重试 = 续播: 媒体和进度都还在,
+    // 重新 open 只会再走一遍纹理重建, 反而放大 media_kit 的纹理竞态。
+    if (slot.error != null && slot.errorIsRuntime) {
+      pool.clearError(slot);
+      pool.userPaused = false;
+      try {
+        await slot.player.play();
+        slot.played = true;
+      } catch (e) {
+        logger('Short video resume error: $e');
+      }
+      return;
+    }
     // 装载失败后点播放 = 重试: 重新 open 一次, 而不是对着空播放器 play()
     if (slot.error != null) {
       pool.reopen(slot);
@@ -267,6 +282,10 @@ MediaPlayer useShortVideoMediaKitPlayer(BuildContext context) {
     width: videoParams.w?.toDouble() ?? 0,
     height: videoParams.h?.toDouble() ?? 0,
     error: active.error,
+    // 与主播放界面同口径: 带上原始错误对象与「运行期 / 装载期」标记,
+    // 错误卡片才能显示「播放中断 / 无法播放」和一行可读原因。
+    errorDetail: active.errorDetail,
+    errorIsRuntime: active.errorIsRuntime,
     play: play,
     pause: pause,
     backward: backward,

@@ -157,9 +157,75 @@ void main() {
     gate.complete();
     await tester.pump();
     expect(slot.error, 'cannot decode');
+    // 装载期错误: 卡片显示「无法播放」并带一行可读原因。
+    expect(slot.errorDetail, 'cannot decode');
+    expect(slot.errorIsRuntime, isFalse);
     expect(slot.initializing, isFalse);
     expect(slot.played, isFalse);
     expect((slot.player as _Player).plays, 0);
+    pool.dispose();
+    await tester.pump();
+  });
+
+  testWidgets('a backend error after playback starts keeps the media', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    final slot = _slot();
+    final pool = ShortVideoPool(
+      buildMedia: (file) => Media(file.uri),
+      initialSlots: [slot],
+      writeProgress: (_) async {},
+      loadSlot: (_, _) async {},
+    );
+    pool.reconcile(0, [_item('/a.mp4')]);
+    pool.applyPending();
+    await tester.pump();
+    expect((slot.player as _Player).plays, 1);
+    expect(slot.played, isTrue);
+
+    // 播放中停下后的后端报错 = 运行期中断: 不能把槽位清成「未装载」,
+    // 否则重试会重新 open (重建纹理), 反而放大 media_kit 的纹理竞态。
+    await slot.player.pause();
+    (slot.player as _Player).errors.add('audio device lost');
+    await tester.pump();
+    expect(slot.error, 'audio device lost');
+    expect(slot.errorIsRuntime, isTrue);
+    expect(slot.feedIndex, 0);
+    expect(slot.loadedFile!.uri, '/a.mp4');
+
+    // 重试 = 清掉错误并按原媒体续播, 不重新装载。
+    pool.clearError(slot);
+    expect(slot.error, isNull);
+    expect(slot.errorIsRuntime, isFalse);
+    expect(slot.loadedFile!.uri, '/a.mp4');
+    pool.dispose();
+    await tester.pump();
+  });
+
+  testWidgets('errors reported while playback continues are ignored', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    final slot = _slot();
+    final pool = ShortVideoPool(
+      buildMedia: (file) => Media(file.uri),
+      initialSlots: [slot],
+      writeProgress: (_) async {},
+      loadSlot: (_, _) async {},
+    );
+    pool.reconcile(0, [_item('/a.mp4')]);
+    pool.applyPending();
+    await tester.pump();
+    expect(slot.player.state.playing, isTrue);
+
+    // mpv 的日志级 error 里混着解码器/音频设备的瞬时告警: 画面还在播,
+    // 就不能拿一张「无法播放」卡片盖住它, 也不能作废这次 open。
+    (slot.player as _Player).errors.add('vd: hardware decoder failed');
+    await tester.pump();
+    expect(slot.error, isNull);
+    expect(slot.initializing, isFalse);
+    expect(slot.played, isTrue);
     pool.dispose();
     await tester.pump();
   });
