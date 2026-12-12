@@ -121,11 +121,13 @@ jobs:
         with:
           distribution: zulu
           java-version: 21
-      - name: Build PR validation APK without release secrets
-        if: github.event_name == 'pull_request'
+      # 签名与制品上传只跟发布分支绑定：dev / fix/** 等推送只做一次不带密钥的
+      # 验证构建，不写盘 keystore，也不产出与正式包同签名的可安装 APK。
+      - name: Build validation APK without release secrets
+        if: github.event_name != 'push' || github.ref != 'refs/heads/main'
         run: flutter build apk --debug --target-platform android-arm64
       - name: Prepare release signing
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           KEYSTORE: ${{ secrets.KEYSTORE }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
@@ -133,14 +135,14 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: python .github/scripts/prepare_signing.py
       - name: Build signed release APKs
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           flutter build apk --split-per-abi
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk IRIS-android-armeabi-v7a.apk
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk IRIS-android-arm64-v8a.apk
           cp build/app/outputs/flutter-apk/app-x86_64-release.apk IRIS-android-x86_64.apk
       - name: Upload APKs
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: IRIS-android
