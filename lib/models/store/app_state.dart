@@ -27,14 +27,6 @@ enum ScreenOrientation {
   portrait,
 }
 
-/// 画面旋转角度
-enum VideoRotation {
-  none,
-  rotate90,
-  rotate180,
-  rotate270,
-}
-
 @freezed
 abstract class AppState with _$AppState {
   const factory AppState({
@@ -47,7 +39,6 @@ abstract class AppState with _$AppState {
     @Default(false) bool isMuted,
     @Default(ThemeMode.system) ThemeMode themeMode,
     @Default('system') String language,
-    @Default(false) bool autoCheckUpdate,
     @Default(false) bool autoResize,
     @Default(true) bool alwaysPlayFromBeginning,
     @Default(true) bool autoHideControls,
@@ -57,7 +48,6 @@ abstract class AppState with _$AppState {
     @Default(true) bool folderFirst,
     @Default(ScreenOrientation.device) ScreenOrientation orientation,
     @Default(2.0) double longPressSpeed,
-    @Default(1.0) double zoom,
     @Default(true) bool rememberWindowSize,
     List<double>? windowBounds,
     @Default(false) bool windowMaximized,
