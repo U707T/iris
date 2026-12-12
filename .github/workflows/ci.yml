@@ -38,6 +38,8 @@ jobs:
         run: flutter test --no-pub
       - name: Test CI signing helpers
         run: python -m unittest discover -s test -p '*_test.py'
+      - name: Check version strings are consistent
+        run: python .github/scripts/check_versions.py
       - name: Check updater PowerShell syntax
         shell: pwsh
         run: |
