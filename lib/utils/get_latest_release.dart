@@ -53,11 +53,44 @@ bool isTrustedPortableUpdate(Release release) {
       RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(release.sha256 ?? '');
 }
 
+/// 检查更新的结果状态。
+///
+/// 旧实现只有 `Release?`：超时 / 非 200 / 资产缺失全都返回 null，界面于是把
+/// 「查不到」显示成「已是最新」—— 一个肯定性的错误结论。
+enum UpdateCheckStatus {
+  /// 有可用新版本，[UpdateCheckResult.release] 非空。
+  updated,
+
+  /// 已经是最新版本。
+  upToDate,
+
+  /// 这一轮查不到（超时 / 非 200 / 结构异常 / 资产缺失），可重试。
+  failed,
+
+  /// 当前平台没有内置更新入口（Linux / macOS），保持原有语义。
+  unsupported,
+}
+
+/// 检查更新失败的短原因，只用于给用户看的一行文案，不参与判定。
+enum UpdateCheckError { network, server, metadata }
+
+class UpdateCheckResult {
+  const UpdateCheckResult({required this.status, this.release, this.error});
+
+  final UpdateCheckStatus status;
+
+  /// 仅 [UpdateCheckStatus.updated] 时非空。
+  final Release? release;
+
+  /// 仅 [UpdateCheckStatus.failed] 时非空。
+  final UpdateCheckError? error;
+}
+
 /// 检查 GitHub 上的最新版本。
 ///
-/// 网络不可用 / 超时 / 返回结构异常都只返回 null, 不向界面抛异常:
-/// 检查更新不应拖慢或打断播放。
-Future<Release?> getLatestRelease() async {
+/// 网络不可用 / 超时 / 返回结构异常都只返回 [UpdateCheckStatus.failed]，
+/// 不向界面抛异常: 检查更新不应拖慢或打断播放。
+Future<UpdateCheckResult> checkLatestRelease() async {
   String platform = '';
 
   if (Platform.isWindows) {
@@ -66,12 +99,18 @@ Future<Release?> getLatestRelease() async {
     platform = 'android';
   } else {
     logger('Unsupported platform');
-    return null;
+    return const UpdateCheckResult(status: UpdateCheckStatus.unsupported);
   }
 
   try {
     PackageInfo packageInfo = await PackageInfo.fromPlatform();
-    if (packageInfo.version.isEmpty) return null;
+    if (packageInfo.version.isEmpty) {
+      logger('Unknown app version');
+      return const UpdateCheckResult(
+        status: UpdateCheckStatus.failed,
+        error: UpdateCheckError.metadata,
+      );
+    }
 
     const api = 'https://api.github.com/repos/U707T/iris/releases/latest';
 
@@ -82,25 +121,37 @@ Future<Release?> getLatestRelease() async {
 
     if (response.statusCode != 200) {
       logger('Failed to load latest release: ${response.statusCode}');
-      return null;
+      return const UpdateCheckResult(
+        status: UpdateCheckStatus.failed,
+        error: UpdateCheckError.server,
+      );
     }
 
     final data = json.decode(response.body);
     if (data is! Map) {
       logger('Unexpected release payload');
-      return null;
+      return const UpdateCheckResult(
+        status: UpdateCheckStatus.failed,
+        error: UpdateCheckError.metadata,
+      );
     }
 
     final assets = data['assets'];
     if (assets is! List) {
       logger('No assets in latest release');
-      return null;
+      return const UpdateCheckResult(
+        status: UpdateCheckStatus.failed,
+        error: UpdateCheckError.metadata,
+      );
     }
 
     final asset = selectReleaseAsset(assets, platform);
     if (asset == null) {
       logger('No unambiguous $platform asset in latest release');
-      return null;
+      return const UpdateCheckResult(
+        status: UpdateCheckStatus.failed,
+        error: UpdateCheckError.metadata,
+      );
     }
     final String version = data['tag_name']?.toString() ?? 'Unknown version';
     final String url =
@@ -112,30 +163,62 @@ Future<Release?> getLatestRelease() async {
 
     if (downloadUrl == null || downloadUrl.isEmpty) {
       logger('Release asset has no download url');
-      return null;
+      return const UpdateCheckResult(
+        status: UpdateCheckStatus.failed,
+        error: UpdateCheckError.metadata,
+      );
     }
 
-    if (!isVersionUpdated(packageInfo.version, version)) return null;
+    if (!isVersionUpdated(packageInfo.version, version)) {
+      return const UpdateCheckResult(status: UpdateCheckStatus.upToDate);
+    }
 
-    return Release(
-      version: version,
-      url: url,
-      downloadUrl: downloadUrl,
-      size: size,
-      changeLog: changeLog,
-      sha256:
-          (asset['digest'] is String &&
-              RegExp(r'^sha256:[a-fA-F0-9]{64}$')
-                  .hasMatch(asset['digest'] as String))
-          ? (asset['digest'] as String).substring(7)
-          : null,
+    return UpdateCheckResult(
+      status: UpdateCheckStatus.updated,
+      release: Release(
+        version: version,
+        url: url,
+        downloadUrl: downloadUrl,
+        size: size,
+        changeLog: changeLog,
+        sha256:
+            (asset['digest'] is String &&
+                RegExp(r'^sha256:[a-fA-F0-9]{64}$')
+                    .hasMatch(asset['digest'] as String))
+            ? (asset['digest'] as String).substring(7)
+            : null,
+      ),
     );
   } on TimeoutException {
     logger('Timeout fetching latest release');
-    return null;
+    return const UpdateCheckResult(
+      status: UpdateCheckStatus.failed,
+      error: UpdateCheckError.network,
+    );
+  } on SocketException {
+    logger('Cannot reach GitHub for the latest release');
+    return const UpdateCheckResult(
+      status: UpdateCheckStatus.failed,
+      error: UpdateCheckError.network,
+    );
+  } on http.ClientException {
+    logger('HTTP client error fetching latest release');
+    return const UpdateCheckResult(
+      status: UpdateCheckStatus.failed,
+      error: UpdateCheckError.network,
+    );
+  } on FormatException {
+    logger('Malformed latest release payload');
+    return const UpdateCheckResult(
+      status: UpdateCheckStatus.failed,
+      error: UpdateCheckError.metadata,
+    );
   } catch (e) {
     logger('Error fetching latest release: $e');
-    return null;
+    return const UpdateCheckResult(
+      status: UpdateCheckStatus.failed,
+      error: UpdateCheckError.network,
+    );
   }
 }
 

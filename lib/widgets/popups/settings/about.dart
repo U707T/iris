@@ -41,6 +41,14 @@ String persistenceStoreLabel(AppLocalizations t, PersistenceStoreKind kind) =>
       PersistenceStoreKind.storage => '${t.storage} / ${t.favorites}',
     };
 
+/// 检查更新失败原因的短文案。
+String updateCheckErrorLabel(AppLocalizations t, UpdateCheckError error) =>
+    switch (error) {
+      UpdateCheckError.network => t.update_error_network,
+      UpdateCheckError.server => t.update_error_server,
+      UpdateCheckError.metadata => t.update_error_metadata,
+    };
+
 class About extends HookWidget {
   const About({super.key});
 
@@ -50,7 +58,9 @@ class About extends HookWidget {
   Widget build(BuildContext context) {
     final t = getLocalizations(context);
     final packageInfo = useState<PackageInfo?>(null);
-    final noNewVersion = useState(false);
+    // 右侧只放一行「已是最新 / 检查失败」，失败原因走 SnackBar；两件事不能合并成
+    // 同一个「没有新版本」。
+    final updateMessage = useState<String?>(null);
     final resetBusy = useState(false);
     final resetMessage = useState<String?>(null);
     final stores = <(PersistenceStoreKind, PersistentStore<dynamic>)>[
@@ -235,7 +245,7 @@ class About extends HookWidget {
             SettingRow(
               icon: Icons.update_rounded,
               label: t.check_update,
-              value: noNewVersion.value ? t.no_new_version : null,
+              value: updateMessage.value,
               onTap: () async {
                 if (isMsix()) {
                   launchURL(
@@ -243,12 +253,30 @@ class About extends HookWidget {
                   );
                   return;
                 }
-                noNewVersion.value = false;
-                final release = await getLatestRelease();
-                if (release != null && context.mounted) {
-                  showReleaseDialog(context, release: release);
-                } else {
-                  noNewVersion.value = true;
+                updateMessage.value = null;
+                final result = await checkLatestRelease();
+                if (!context.mounted) return;
+                switch (result.status) {
+                  case UpdateCheckStatus.updated:
+                    showReleaseDialog(context, release: result.release!);
+                  case UpdateCheckStatus.upToDate:
+                  case UpdateCheckStatus.unsupported:
+                    // 平台没有内置更新入口时保持原来的「没有新版本」语义，
+                    // 不把「本平台不提供」升级成一条错误提示。
+                    updateMessage.value = t.no_new_version;
+                  case UpdateCheckStatus.failed:
+                    final reason = updateCheckErrorLabel(
+                      t,
+                      result.error ?? UpdateCheckError.network,
+                    );
+                    // 查不到 != 已是最新：行内留一个可再点一次的失败标记，
+                    // 原因用 SnackBar 给全（行内只有一行宽度）。
+                    updateMessage.value = t.update_check_failed;
+                    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                      SnackBar(
+                        content: Text(t.update_check_failed_reason(reason)),
+                      ),
+                    );
                 }
               },
             ),

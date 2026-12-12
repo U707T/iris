@@ -324,5 +324,17 @@
     }
   },
   "local_storages_unavailable": "读取本地磁盘超时或失败，请重试",
-  "storage_unavailable": "存储不可用"
+  "storage_unavailable": "存储不可用",
+  "update_check_failed": "检查失败，点按重试",
+  "update_check_failed_reason": "检查更新失败：{reason}",
+  "@update_check_failed_reason": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "update_error_network": "网络不可用或超时",
+  "update_error_server": "服务器返回异常",
+  "update_error_metadata": "版本信息不完整"
 }

@@ -324,5 +324,17 @@
     }
   },
   "local_storages_unavailable": "Timed out or failed to read local drives. Try again",
-  "storage_unavailable": "Storage unavailable"
+  "storage_unavailable": "Storage unavailable",
+  "update_check_failed": "Check failed, tap to retry",
+  "update_check_failed_reason": "Update check failed: {reason}",
+  "@update_check_failed_reason": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "update_error_network": "no network or timed out",
+  "update_error_server": "the server returned an error",
+  "update_error_metadata": "incomplete release metadata"
 }
