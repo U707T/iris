@@ -140,6 +140,8 @@ flutter pub get --enforce-lockfile
 dart run build_runner build
 flutter analyze --no-pub
 flutter test --no-pub
+python -m unittest discover -s test -p '*_test.py'
+python .github/scripts/check_versions.py
 ```
 
 工具配置、补充回归测试、签名要求和真机验证见 [开发验证与 CI](docs/TESTING.md)。

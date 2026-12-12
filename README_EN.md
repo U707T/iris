@@ -140,6 +140,8 @@ flutter pub get --enforce-lockfile
 dart run build_runner build
 flutter analyze --no-pub
 flutter test --no-pub
+python -m unittest discover -s test -p '*_test.py'
+python .github/scripts/check_versions.py
 ```
 
 See [testing and CI notes](docs/TESTING.md) for tool configuration, supplementary regression tests, signing requirements and device checks.

@@ -12,6 +12,7 @@ dart run build_runner build
 flutter analyze --no-pub
 flutter test --no-pub
 python -m unittest discover -s test -p '*_test.py'
+python .github/scripts/check_versions.py
 pwsh -NoProfile -File test/updater_test.ps1
 ```
 
@@ -35,7 +36,7 @@ SDK、pub cache、分析器配置和临时目录应使用当前用户有写权�
 
 签名配置由 [prepare_signing.py](../.github/scripts/prepare_signing.py) 从环境变量生成，正确转义空白、反斜杠及 Unicode，并在构建后删除。不要把这些文件加入 Git。
 
-Windows 制品为便携 ZIP、安装器、MSIX；Android 制品为三个 ABI 的 APK。正式发布仅在 main push、版本 tag 尚不存在且构建全部通过时创建；现有版本不会被覆盖。新 tag 显式绑定当前 `github.sha`。修改版本前同步安装器/MSIX 版本和 [更新日志](../CHANGELOG.md)。
+Windows 制品为便携 ZIP、安装器、MSIX；Android 制品为三个 ABI 的 APK。正式发布仅在 main push、版本 tag 尚不存在且构建全部通过时创建；现有版本不会被覆盖。新 tag 显式绑定当前 `github.sha`。修改版本前同步安装器/MSIX 版本和 [更新日志](../CHANGELOG.md)：[check_versions.py](../.github/scripts/check_versions.py) 在 `analyze-and-test` 里比对 `pubspec.version`、`inno.iss` 的 `MyAppVersion`、`msix_config.msix_version` 与 `## vX.Y.Z` 段落，缺一即失败；[extract_log.py](../extract_log.py) 找不到段落或段落为空时也返回非零，Release 不会带着空正文创建。
 
 ## 便携更新的边界
 
@@ -58,6 +59,6 @@ Windows 制品为便携 ZIP、安装器、MSIX；Android 制品为三个 ABI 的
 - Windows 从媒体目录启动应用后更新、长路径/中文路径、杀进程/断电恢复和文件被占用。
 - Windows / Linux 实机的鼠标输入：滚轮调音量（含触控板细滚不跳步）、`Ctrl` + 滚轮缩放、右键 / 中键不切播放也不拖窗口、短视频模式的左上返回按钮与顶部拖拽条。
 - 真机的入口与状态：系统文件选择器 / 外部 Intent 打开 mp3 应进音频界面（封面 + 音频信息，不是黑屏）；授予「所有文件访问」后从系统设置返回，文件列表应自动刷新；关闭「总是从头播放」后音频应从历史位置续播；Windows 启动时窗口应直接落在记忆的位置与大小（不闪一下 1280×720）。
-- macOS sandbox 签名包的网络、用户选定目录与文件访问；Linux/macOS 实际挂载磁盘发现。当前发行 CI 只构建 Android/Windows。
+- Linux/macOS 实际挂载磁盘发现。**本仓库不构建、不验收 macOS / iOS**：`macos/Runner.xcodeproj` 的 deployment target 仍是 10.14、`ios/Runner.xcodeproj` 仍是 12.0，低于 `app_links` 等插件声明的最低版本，且仓库没有提交 `Podfile`（`flutter build macos|ios` 首次会按当前模板生成 platform，与工程 target 不一致，CocoaPods 解析阶段即失败）。发行 CI 只构建 Android / Windows，不存在的沙箱包不要再按此条验收。
 
 保留 SDK、依赖和当前增量缓存。先记录失败端点/命令，再决定是否清理缓存；不要因网络失败删除唯一可复用的下载。
