@@ -60,7 +60,8 @@ Future<List<LocalStorage>> getLocalStorages(BuildContext context) async {
 /// `DrivesWindows().getDrives()` 与 `getNetworkShortcuts()`（同步 Win32 FFI），
 /// 已映射但当前不可达的网络盘要等网络重定向器超时才返回，首帧会被直接卡住。
 /// 现在枚举在后台 isolate 执行并有整体超时，成功结果做模块级缓存；
-/// 超时/失败返回 `failed: true` 的空结果且不缓存，下一次打开存储面板会重试。
+/// 超时 / 失败（含 Android 三通道只读到一部分）返回 `failed: true` 且不缓存，
+/// 下一次打开存储面板会重试。
 Future<LocalStorageDiscovery> discoverLocalStorages(BuildContext context) {
   if (!isDesktop && !isAndroid) {
     return Future.value(
@@ -93,11 +94,13 @@ Future<LocalStorageDiscovery> discoverLocalStorages(BuildContext context) {
         localStorageLabel: t.local_storage,
         usbStorageLabel: t.usb_storage,
       ).then(
-        (storages) {
-          if (storages != null) {
-            return LocalStorageDiscovery(storages: storages, failed: false);
+        (discovery) {
+          if (discovery != null) {
+            // 只读到一部分（有通道报错）同样不算"成功结果"，别缓存一分钟。
+            if (discovery.failed) dropFailedCache();
+            return discovery;
           }
-          // 枚举超时 / 失败：清掉缓存让下一次调用重试，而不是把失败缓存一分钟。
+          // 整轮超时 / 失败：清掉缓存让下一次调用重试，而不是把失败缓存一分钟。
           dropFailedCache();
           return const LocalStorageDiscovery(storages: [], failed: true);
         },
@@ -113,24 +116,31 @@ Future<LocalStorageDiscovery> discoverLocalStorages(BuildContext context) {
   return future;
 }
 
-/// 返回 null 表示后台枚举超时 / 失败（调用方不要缓存这个结果）。
-Future<List<LocalStorage>?> _discoverLocalStorages({
+/// 返回 null 表示后台枚举整轮超时 / 失败（调用方不要缓存这个结果）。
+///
+/// 只读到一部分时（Android 三个通道里有的报错）仍返回已取到的存储，但
+/// `failed: true`，让界面知道这一轮没读全。
+Future<LocalStorageDiscovery?> _discoverLocalStorages({
   required String networkStorageLabel,
   required String localStorageLabel,
   required String usbStorageLabel,
 }) async {
   if (isDesktop) {
     if (isWindows) {
-      return runInBackground(
+      final storages = await runInBackground(
         () => discoverWindowsLocalStorages(
           networkStorageLabel: networkStorageLabel,
           localStorageLabel: localStorageLabel,
         ),
         timeout: _localStoragesDiscoveryTimeout,
       );
+      // null = 后台任务抛异常或被超时杀掉：整轮没读到。
+      if (storages == null) return null;
+      return LocalStorageDiscovery(storages: storages, failed: false);
     }
 
     final repository = DisksRepository();
+    // 抛异常由调用方的 onError 统一标 failed（Linux 上查询失败也走这条）。
     final disks = await repository.query;
     final storages = <LocalStorage>[];
     for (var disk in disks) {
@@ -145,18 +155,23 @@ Future<List<LocalStorage>?> _discoverLocalStorages({
         );
       }
     }
-    return storages;
+    return LocalStorageDiscovery(storages: storages, failed: false);
   } else if (isAndroid) {
     final androidXStorage = AndroidXStorage();
+    // 三个通道各自失败时仍然返回已取到的存储，但必须记住「这一轮没读全」：
+    // 全部失败时如果只返回空列表，面板又会渲染成「暂无存储」。
+    var failed = false;
     final external = await androidXStorage
         .getExternalStorageDirectory()
         .catchError((error) {
           logger('Error getting external storage: $error');
+          failed = true;
           return null;
         });
     final sdcard = await androidXStorage.getSDCardStorageDirectory().catchError(
       (error) {
         logger('Error getting SD card: $error');
+        failed = true;
         return null;
       },
     );
@@ -164,6 +179,7 @@ Future<List<LocalStorage>?> _discoverLocalStorages({
       error,
     ) {
       logger('Error getting USB storages: $error');
+      failed = true;
       return <String?>[];
     });
 
@@ -201,9 +217,9 @@ Future<List<LocalStorage>?> _discoverLocalStorages({
       }
     }
 
-    return storages;
+    return LocalStorageDiscovery(storages: storages, failed: failed);
   }
-  return const <LocalStorage>[];
+  return const LocalStorageDiscovery(storages: [], failed: false);
 }
 
 /// 供后台 isolate 调用：**不能**碰 BuildContext / 平台通道，
