@@ -307,6 +307,25 @@
       }
     }
   },
+  "backup_import_dropped": "备份里有 {count} 条无法读取，已跳过。",
+  "@backup_import_dropped": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "backup_imported_dropped": "已导入，当前共 {count} 条（跳过 {dropped} 条无法读取的记录）",
+  "@backup_imported_dropped": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "dropped": {
+        "type": "int"
+      }
+    }
+  },
   "backup_unrecognized": "无法识别的备份文件",
   "files_error_timeout": "请求超时，请检查存储或网络连接。",
   "files_error_network": "无法连接到存储。",

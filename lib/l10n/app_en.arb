@@ -307,6 +307,25 @@
       }
     }
   },
+  "backup_import_dropped": "{count} entries in the backup could not be read and were skipped.",
+  "@backup_import_dropped": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "backup_imported_dropped": "Imported; {count} entries are available now ({dropped} unreadable entries were skipped)",
+  "@backup_imported_dropped": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "dropped": {
+        "type": "int"
+      }
+    }
+  },
   "backup_unrecognized": "Unrecognized backup file",
   "files_error_timeout": "The request timed out. Check the storage or network.",
   "files_error_network": "Could not reach the storage.",

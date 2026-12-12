@@ -11,6 +11,7 @@ import 'package:iris/store/use_play_queue_store.dart';
 import 'package:iris/utils/get_localizations.dart';
 import 'package:iris/utils/logger.dart';
 import 'package:iris/utils/queue_backup.dart';
+import 'package:iris/utils/queue_import.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 队列面板标题栏的「备份」菜单（导出 JSON / 导出 M3U8 / 导入备份）。
@@ -86,9 +87,7 @@ Future<void> exportPlayQueue(
   await _saveText(
     context,
     fileName: asM3u8 ? 'iris-queue-$suffix.m3u8' : 'iris-queue-$suffix.json',
-    content: asM3u8
-        ? encodePlayQueueM3u8(state)
-        : encodePlayQueueBackup(state),
+    content: asM3u8 ? encodePlayQueueM3u8(state) : encodePlayQueueBackup(state),
     extension: asM3u8 ? 'm3u8' : 'json',
     mimeType: asM3u8 ? 'audio/x-mpegurl' : 'application/json',
     dialogTitle: asM3u8 ? t.export_queue_m3u8 : t.export_play_queue,
@@ -151,11 +150,11 @@ Future<void> importBackup(BuildContext context) async {
   if (!context.mounted) return;
 
   switch (content) {
-    case PlayQueueBackup(:final state):
-      await _importQueue(context, state, t);
+    case PlayQueueBackup(:final state, :final droppedEntries):
+      await _importQueue(context, state, t, dropped: droppedEntries);
       break;
-    case PlayHistoryBackup(:final state):
-      await _importHistory(context, state, t);
+    case PlayHistoryBackup(:final state, :final droppedEntries):
+      await _importHistory(context, state, t, dropped: droppedEntries);
       break;
     case PlaylistBackup(:final files):
       await _importQueue(
@@ -179,13 +178,18 @@ enum _ImportMode { replace, merge }
 Future<void> _importQueue(
   BuildContext context,
   PlayQueueState imported,
-  AppLocalizations t,
-) async {
+  AppLocalizations t, {
+  int dropped = 0,
+}) async {
   final store = usePlayQueueStore();
   await store.ready;
   if (!context.mounted) return;
   if (imported.playQueue.isEmpty) {
-    _notify(context, t.backup_queue_empty);
+    // 整份都读不出来时不弹对话框：没有可导入的条目，说清跳过了多少条即可。
+    _notify(
+      context,
+      dropped > 0 ? t.backup_import_dropped(dropped) : t.backup_queue_empty,
+    );
     return;
   }
 
@@ -195,16 +199,16 @@ Future<void> _importQueue(
     builder: (ctx) => AlertDialog(
       title: Text(t.backup_import_title),
       content: Text(
-        t.backup_import_queue_message(
-          imported.playQueue.length,
-          current.playQueue.length,
-        ),
+        dropped > 0
+            ? '${t.backup_import_queue_message(imported.playQueue.length, current.playQueue.length)}\n\n'
+                  '${t.backup_import_dropped(dropped)}'
+            : t.backup_import_queue_message(
+                imported.playQueue.length,
+                current.playQueue.length,
+              ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx),
-          child: Text(t.cancel),
-        ),
+        TextButton(onPressed: () => Navigator.pop(ctx), child: Text(t.cancel)),
         TextButton(
           onPressed: () => Navigator.pop(ctx, _ImportMode.merge),
           child: Text(t.backup_import_merge),
@@ -221,21 +225,32 @@ Future<void> _importQueue(
   final next = mode == _ImportMode.replace
       ? imported
       : mergePlayQueueImport(current: current, imported: imported);
-  await store.update(playQueue: next.playQueue, index: next.currentIndex);
+  await applyQueueImport(next, replace: mode == _ImportMode.replace);
   if (!context.mounted) return;
-  _notify(context, t.backup_imported(imported.playQueue.length));
+  _notify(
+    context,
+    backupImportedMessage(
+      t,
+      count: imported.playQueue.length,
+      dropped: dropped,
+    ),
+  );
 }
 
 Future<void> _importHistory(
   BuildContext context,
   HistoryState imported,
-  AppLocalizations t,
-) async {
+  AppLocalizations t, {
+  int dropped = 0,
+}) async {
   final store = useHistoryStore();
   await store.ready;
   if (!context.mounted) return;
   if (imported.history.isEmpty) {
-    _notify(context, t.backup_history_empty);
+    _notify(
+      context,
+      dropped > 0 ? t.backup_import_dropped(dropped) : t.backup_history_empty,
+    );
     return;
   }
 
@@ -244,16 +259,16 @@ Future<void> _importHistory(
     builder: (ctx) => AlertDialog(
       title: Text(t.backup_import_title),
       content: Text(
-        t.backup_import_history_message(
-          imported.history.length,
-          store.state.history.length,
-        ),
+        dropped > 0
+            ? '${t.backup_import_history_message(imported.history.length, store.state.history.length)}\n\n'
+                  '${t.backup_import_dropped(dropped)}'
+            : t.backup_import_history_message(
+                imported.history.length,
+                store.state.history.length,
+              ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx),
-          child: Text(t.cancel),
-        ),
+        TextButton(onPressed: () => Navigator.pop(ctx), child: Text(t.cancel)),
         TextButton(
           onPressed: () => Navigator.pop(ctx, _ImportMode.merge),
           child: Text(t.backup_import_merge),
@@ -272,7 +287,7 @@ Future<void> _importHistory(
     merge: mode == _ImportMode.merge,
   );
   if (!context.mounted) return;
-  _notify(context, t.backup_imported(total));
+  _notify(context, backupImportedMessage(t, count: total, dropped: dropped));
 }
 
 Future<void> _saveText(
