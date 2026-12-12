@@ -75,6 +75,12 @@ abstract class PersistentStore<T> extends Store<T> {
 
   Object? get saveError => _loadError ?? persistence.lastSaveError;
 
+  /// 旧版加密存储迁移这一轮没读出来的原因。
+  ///
+  /// 与 [loadError] / [saveError] 分开：store 本身读写正常，只是旧数据没搬过来。
+  /// 界面可以给一条不阻塞的提示，但不该提供「归档重置」这类破坏性入口。
+  Object? get legacyMigrationError => persistence.legacyMigrationError;
+
   /// Whether the underlying store can archive its raw source before a reset.
   bool get canArchiveFailedState =>
       persistence.store is RecoverableKeyValueStore;

@@ -73,6 +73,11 @@ class About extends HookWidget {
       for (final (kind, store) in stores)
         ?PersistenceHealth.failureFor(kind, store),
     ];
+    // 旧版加密存储的迁移没读出来：不影响读写，只给一条提示，不给重置入口。
+    final legacyMigrationNotices = [
+      for (final (kind, store) in stores)
+        if (store.legacyMigrationError != null) persistenceStoreLabel(t, kind),
+    ];
 
     useEffect(() {
       void getPackageInfo() async =>
@@ -238,6 +243,16 @@ class About extends HookWidget {
                   ],
                 ),
               ),
+            ),
+          ),
+        for (final label in legacyMigrationNotices)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+            child: Text(
+              t.legacy_migration_skipped(label),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
             ),
           ),
         PanelSection(

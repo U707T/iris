@@ -336,5 +336,13 @@
   },
   "update_error_network": "网络不可用或超时",
   "update_error_server": "服务器返回异常",
-  "update_error_metadata": "版本信息不完整"
+  "update_error_metadata": "版本信息不完整",
+  "legacy_migration_skipped": "「{store}」的旧版数据这一轮没能读出，已跳过迁移；原数据仍保留。",
+  "@legacy_migration_skipped": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  }
 }

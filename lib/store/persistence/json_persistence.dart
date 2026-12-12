@@ -51,6 +51,12 @@ class JsonPersistence<T> {
   /// 最近一次写入错误（不向 UI 抛，避免 unawaited save 变成未捕获异常）。
   Object? lastSaveError;
 
+  /// 旧版加密存储迁移读取失败的原因；null 表示这一轮没有可读的旧数据或读取正常。
+  ///
+  /// 与 [lastSaveError] 分开：迁移是"尽力而为"的一次性动作，失败只跳过迁移，
+  /// 既不代表主后端坏了，也不该让调用方拒绝写入。
+  Object? legacyMigrationError;
+
   /// 保留底层持久化源，返回所有归档路径（无法导出的后端返回空列表）。
   Future<List<String>> preserveCorruptData() async {
     if (store is RecoverableKeyValueStore) {
@@ -66,7 +72,21 @@ class JsonPersistence<T> {
       var raw = await store.read(key);
 
       if (raw == null && legacyStore != null && legacyKey != null) {
-        final legacyRaw = await legacyStore!.read(legacyKey!);
+        // 旧版加密存储的读取是独立的一次性迁移：secure storage 后端暂时不可用
+        // （DPAPI / keystore 故障）时只跳过这一轮迁移并保留原档，不能把整个
+        // store 判成坏档 —— 只有主后端 store.read(key) 失败才向上抛。
+        String? legacyRaw;
+        try {
+          legacyRaw = await legacyStore!.read(legacyKey!);
+          legacyMigrationError = null;
+        } catch (e) {
+          legacyMigrationError = e;
+          logger(
+            'Legacy migration skipped ($legacyKey): $e '
+            '(old data kept, continuing with the main store)',
+          );
+        }
+
         if (legacyRaw != null) {
           final value = _decode(legacyRaw);
           // 先确认新后端写成功，再删旧数据；中途失败旧数据仍在。

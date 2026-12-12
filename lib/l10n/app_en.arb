@@ -336,5 +336,13 @@
   },
   "update_error_network": "no network or timed out",
   "update_error_server": "the server returned an error",
-  "update_error_metadata": "incomplete release metadata"
+  "update_error_metadata": "incomplete release metadata",
+  "legacy_migration_skipped": "Could not read the legacy data for {store}; the migration was skipped and the original data is kept.",
+  "@legacy_migration_skipped": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  }
 }
