@@ -10,30 +10,39 @@ import 'package:path_provider/path_provider.dart';
 const int _maxLogLineLength = 4000;
 const int _maxLogBytes = 2 * 1024 * 1024;
 
-Directory? _logDirectory;
-bool? _diagnosticLoggingEnabledForTest;
-Future<void> _writeQueue = Future<void>.value();
+class _LoggerContext {
+  Directory? directory;
+  Future<void> queue = Future<void>.value();
+  bool enabledOnAnyPlatform = false;
+}
+
+final Map<Zone, _LoggerContext> _contexts = <Zone, _LoggerContext>{};
+final _LoggerContext _productionContext = _LoggerContext();
+
+_LoggerContext get _context => _contexts[Zone.current] ?? _productionContext;
 
 /// Keep a small production diagnostic log under the app support directory.
 /// The active file and its single rotated backup stay at or below [_maxLogBytes].
 void logger(String message) {
   if (kDebugMode) log(message);
-  if (!(Platform.isWindows || _diagnosticLoggingEnabledForTest == true)) return;
+  final context = _context;
+  if (!(Platform.isWindows || context.enabledOnAnyPlatform)) return;
   final normalized = _redactSensitiveUrlParts(
     message.replaceAll(RegExp(r'[\r\n]+'), ' '),
   );
   final line = '${DateTime.now().toIso8601String()} $normalized';
-  _writeQueue = _writeQueue
+  context.queue = context.queue
       .catchError((Object _) {})
-      .then((_) => _appendLogLine(line))
+      .then((_) => _appendLogLine(line, context))
       .catchError((Object error) {
         if (kDebugMode) log('Queueing diagnostic log failed: $error');
       });
 }
 
-Future<void> _appendLogLine(String line) async {
+Future<void> _appendLogLine(String line, _LoggerContext context) async {
   try {
-    final directory = _logDirectory ??= await getApplicationSupportDirectory();
+    final directory = context.directory ??=
+        await getApplicationSupportDirectory();
     await directory.create(recursive: true);
     final file = File('${directory.path}${Platform.pathSeparator}iris.log');
     final lineToWrite =
@@ -62,7 +71,7 @@ Future<void> _appendLogLine(String line) async {
 }
 
 /// Writes an explicit startup marker even if no application logger call occurs.
-Future<void> flushDiagnosticLog() => _writeQueue;
+Future<void> flushDiagnosticLog() => _context.queue;
 
 String _redactSensitiveUrlParts(String value) => value
     .replaceAllMapped(
@@ -82,7 +91,8 @@ String redactDiagnosticTextForTest(String value) =>
     _redactSensitiveUrlParts(value);
 
 Future<List<File>> diagnosticLogFiles() async {
-  final directory = _logDirectory ??= await getApplicationSupportDirectory();
+  final directory = _context.directory ??=
+      await getApplicationSupportDirectory();
   return [
     File('${directory.path}${Platform.pathSeparator}iris.log.1'),
     File('${directory.path}${Platform.pathSeparator}iris.log'),
@@ -146,9 +156,7 @@ String _removePartialFirstLine(String text) {
 /// Test hook for isolated logger tests.
 @visibleForTesting
 void resetLoggerForTest() {
-  _logDirectory = null;
-  _diagnosticLoggingEnabledForTest = null;
-  _writeQueue = Future<void>.value();
+  _contexts.remove(Zone.current);
 }
 
 @visibleForTesting
@@ -156,6 +164,8 @@ void setLoggerDirectoryForTest(
   Directory directory, {
   bool enableOnAnyPlatform = true,
 }) {
-  _logDirectory = directory;
-  _diagnosticLoggingEnabledForTest = enableOnAnyPlatform;
+  final context = _contexts.putIfAbsent(Zone.current, _LoggerContext.new);
+  context
+    ..directory = directory
+    ..enabledOnAnyPlatform = enableOnAnyPlatform;
 }
