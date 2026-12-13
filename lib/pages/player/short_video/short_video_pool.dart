@@ -91,7 +91,10 @@ class ShortVideoPool extends ChangeNotifier {
         configuration: const PlayerConfiguration(libass: false),
       );
       slots.add(
-        ShortVideoSlot(player: player, controller: VideoController(player)),
+        ShortVideoSlot(
+          player: player,
+          controller: createPlaybackController(player),
+        ),
       );
     }
   }

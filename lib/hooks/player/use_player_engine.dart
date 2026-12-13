@@ -74,7 +74,7 @@ PlayerEngine usePlayerEngine(BuildContext context) {
   final player = useMemoized(
     () => Player(configuration: const PlayerConfiguration(libass: false)),
   );
-  final controller = useMemoized(() => VideoController(player));
+  final controller = useMemoized(() => createPlaybackController(player));
   final session = useMemoized(PlaybackLoadSession.new);
   useListenable(session);
 

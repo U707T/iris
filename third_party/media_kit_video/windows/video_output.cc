@@ -21,8 +21,7 @@
 // process dies via __fastfail (0xC0000409 / BEX64).
 //
 // Upstream report: https://github.com/media-kit/media-kit/issues/1484
-// Every change below is marked "[iris patch]" and is limited to making that
-// window impossible: the id is only published after the map holds it, cleared
+// The id is only published after the map holds it, cleared
 // before anything the id refers to goes away, and every lookup uses find().
 // See third_party/media_kit_video/PATCH.md.
 
@@ -32,6 +31,20 @@
 #define SW_RENDERING_MAX_HEIGHT 1080
 #define SW_RENDERING_PIXEL_BUFFER_SIZE \
   (SW_RENDERING_MAX_WIDTH) * (SW_RENDERING_MAX_HEIGHT) * (4)
+
+// [iris patch] Fit both axes together. Dividing first truncated portrait
+// widths to zero, leaving Flutter on the initial 1x1 texture.
+static void FitSoftwareFrame(int64_t& width, int64_t& height) {
+  if (width <= 0 || height <= 0) return;
+  if (width > SW_RENDERING_MAX_WIDTH) {
+    height = (std::max<int64_t>)(1, height * SW_RENDERING_MAX_WIDTH / width);
+    width = SW_RENDERING_MAX_WIDTH;
+  }
+  if (height > SW_RENDERING_MAX_HEIGHT) {
+    width = (std::max<int64_t>)(1, width * SW_RENDERING_MAX_HEIGHT / height);
+    height = SW_RENDERING_MAX_HEIGHT;
+  }
+}
 
 VideoOutput::VideoOutput(int64_t handle,
                          VideoOutputConfiguration configuration,
@@ -97,6 +110,11 @@ VideoOutput::VideoOutput(int64_t handle,
       }
     }
     if (!is_hardware_acceleration_enabled) {
+      // [iris patch] GL context creation can fail after ANGLE was created.
+      if (surface_manager_) {
+        surface_manager_->MakeCurrent(false);
+        surface_manager_.reset();
+      }
       std::cout << "media_kit: VideoOutput: Using S/W rendering." << std::endl;
       // Allocate a "large enough" buffer ahead of time.
       pixel_buffer_ =
@@ -222,7 +240,8 @@ void VideoOutput::Render() {
           static_cast<int32_t>(pixel_buffer_texture->width),
           static_cast<int32_t>(pixel_buffer_texture->height),
       };
-      auto pitch = 4 * size[0];
+      // [iris patch] MPV_RENDER_PARAM_SW_STRIDE takes a size_t pointer.
+      size_t pitch = 4 * static_cast<size_t>(size[0]);
       mpv_render_param params[]{
           {MPV_RENDER_PARAM_SW_SIZE, size},
           {MPV_RENDER_PARAM_SW_FORMAT, "rgb0"},
@@ -250,6 +269,13 @@ void VideoOutput::SetTextureUpdateCallback(
 void VideoOutput::SetSize(std::optional<int64_t> width,
                           std::optional<int64_t> height) {
   thread_pool_ref_->Post([&, width, height]() {
+    if (pixel_buffer_ && width && height && *width > 0 && *height > 0) {
+      auto w = *width, h = *height;
+      FitSoftwareFrame(w, h);
+      width_ = w;
+      height_ = h;
+      return;
+    }
     if (width.has_value()) {
       // H/W
       if (surface_manager_ != nullptr) {
@@ -445,7 +471,7 @@ int64_t VideoOutput::GetVideoWidth() {
   int64_t width = 0;
   int64_t height = 0;
 
-  mpv_node params;
+  mpv_node params{};
   mpv_get_property(handle_, "video-out-params", MPV_FORMAT_NODE, &params);
 
   int64_t dw = 0, dh = 0, rotate = 0;
@@ -471,16 +497,7 @@ int64_t VideoOutput::GetVideoWidth() {
   width = rotate == 0 || rotate == 180 ? dw : dh;
   height = rotate == 0 || rotate == 180 ? dh : dw;
 
-  if (pixel_buffer_ != nullptr) {
-    // Make sure |width| & |height| fit between |SW_RENDERING_MAX_WIDTH| &
-    // |SW_RENDERING_MAX_HEIGHT| while maintaining aspect-ratio.
-    if (width >= SW_RENDERING_MAX_WIDTH) {
-      return SW_RENDERING_MAX_WIDTH;
-    }
-    if (height >= SW_RENDERING_MAX_HEIGHT) {
-      return width / height * SW_RENDERING_MAX_HEIGHT;
-    }
-  }
+  if (pixel_buffer_) FitSoftwareFrame(width, height);
 
   return width;
 }
@@ -494,7 +511,7 @@ int64_t VideoOutput::GetVideoHeight() {
   int64_t width = 0;
   int64_t height = 0;
 
-  mpv_node params;
+  mpv_node params{};
   mpv_get_property(handle_, "video-out-params", MPV_FORMAT_NODE, &params);
 
   int64_t dw = 0, dh = 0, rotate = 0;
@@ -520,16 +537,7 @@ int64_t VideoOutput::GetVideoHeight() {
   width = rotate == 0 || rotate == 180 ? dw : dh;
   height = rotate == 0 || rotate == 180 ? dh : dw;
 
-  if (pixel_buffer_ != NULL) {
-    // Make sure |width| & |height| fit between |SW_RENDERING_MAX_WIDTH| &
-    // |SW_RENDERING_MAX_HEIGHT| while maintaining aspect-ratio.
-    if (height >= SW_RENDERING_MAX_HEIGHT) {
-      return SW_RENDERING_MAX_HEIGHT;
-    }
-    if (width >= SW_RENDERING_MAX_WIDTH) {
-      return height / width * SW_RENDERING_MAX_WIDTH;
-    }
-  }
+  if (pixel_buffer_) FitSoftwareFrame(width, height);
 
   return height;
 }

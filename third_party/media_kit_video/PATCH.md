@@ -1,7 +1,7 @@
 # media_kit_video 2.0.1 (local fork)
 
 This directory is a verbatim copy of [`media_kit_video` 2.0.1](https://pub.dev/packages/media_kit_video/versions/2.0.1)
-(the `example/` directory was removed; nothing else was touched) plus one C++ fix in
+(the `example/` directory was removed) plus Windows rendering fixes in
 `windows/video_output.cc`.
 
 ## Why
@@ -43,6 +43,10 @@ Every edit is marked `[iris patch]` in the source. In short:
    `at()`, so a missing descriptor returns `nullptr` (one unpainted frame) instead of
    throwing.
 4. Same treatment for the S/W (pixel buffer) path, which had the identical `.at()` pattern.
+
+5. Software rendering releases a failed ANGLE backend before fallback, supplies
+   the native `size_t` stride and scales both dimensions into 1920×1080 without
+   truncating portraits to zero. Empty mpv output parameters start initialized.
 
 Dart-side behaviour, public API and the other platform implementations are unchanged.
 

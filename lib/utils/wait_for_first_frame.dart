@@ -1,8 +1,25 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:ui';
 
+import 'package:flutter/foundation.dart';
 import 'package:iris/utils/logger.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+
+VideoController createPlaybackController(Player player) {
+  if (!Platform.isWindows) return VideoController(player);
+  final software = Platform.environment['IRIS_SOFTWARE_VIDEO'] == '1';
+  logger('Windows video output: software=$software');
+  return VideoController(
+    player,
+    configuration: VideoControllerConfiguration(
+      // Keep decoded frames independent of the ANGLE render device.
+      hwdec: software ? 'no' : 'auto-copy',
+      enableHardwareAcceleration: !software,
+    ),
+  );
+}
 
 /// 等待视频输出渲染出第一帧 (带超时兜底)。
 ///
@@ -25,12 +42,15 @@ Future<void> waitForFirstFrame(
       firstFrame: controller.waitUntilFirstFrameRendered,
       current: () => controller.player.state.videoParams,
       changes: controller.player.stream.videoParams,
+      texture: Platform.isWindows ? controller.rect : null,
       timeout: timeout,
     );
   } catch (e) {
     logger(
       'Wait for first frame failed '
-      '(timeout ${timeout.inMilliseconds}ms): $e',
+      '(timeout ${timeout.inMilliseconds}ms): $e; '
+      'video=${controller.player.state.width}x${controller.player.state.height}; '
+      'texture=${controller.id.value}; rect=${controller.rect.value}',
     );
   }
 }
@@ -41,9 +61,21 @@ Future<void> waitForVideoOutput({
   required Future<void> firstFrame,
   required VideoParams Function() current,
   required Stream<VideoParams> changes,
+  ValueListenable<Rect?>? texture,
   required Duration timeout,
 }) async {
   final sized = Completer<void>();
+  final surface = Completer<void>();
+  void checkTexture() {
+    final rect = texture?.value;
+    if (!surface.isCompleted &&
+        rect != null &&
+        rect.width > 1 &&
+        rect.height > 1) {
+      surface.complete();
+    }
+  }
+
   void checkSize(VideoParams params) {
     if (!sized.isCompleted && (params.dw ?? 0) > 0 && (params.dh ?? 0) > 0) {
       sized.complete();
@@ -52,12 +84,16 @@ Future<void> waitForVideoOutput({
 
   checkSize(current());
   final subscription = sized.isCompleted ? null : changes.listen(checkSize);
+  texture?.addListener(checkTexture);
+  checkTexture();
   try {
     await Future.wait([
       firstFrame,
       sized.future,
+      if (texture != null) surface.future,
     ], eagerError: true).timeout(timeout);
   } finally {
+    texture?.removeListener(checkTexture);
     await subscription?.cancel();
   }
 }
