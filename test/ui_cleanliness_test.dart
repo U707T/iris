@@ -10,6 +10,7 @@ import 'package:iris/models/store/app_state.dart';
 import 'package:iris/pages/player/empty_player.dart';
 import 'package:iris/store/use_app_store.dart';
 import 'package:iris/theme.dart';
+import 'package:iris/utils/platform.dart';
 import 'package:iris/utils/playback_progress.dart';
 import 'package:iris/widgets/media_row.dart';
 import 'package:iris/widgets/panel.dart';
@@ -100,6 +101,8 @@ void main() {
   });
 
   testWidgets('关于页没有标语，只有名字和版本', (tester) async {
+    debugIsWindowsOverride = true;
+    addTearDown(() => debugIsWindowsOverride = null);
     await tester.binding.setSurfaceSize(const Size(520, 700));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -116,6 +119,15 @@ void main() {
     for (final tile in tiles) {
       expect(tile.subtitle, isNull);
     }
+  });
+
+  testWidgets('非 Windows 关于页隐藏诊断日志导出', (tester) async {
+    debugIsWindowsOverride = false;
+    addTearDown(() => debugIsWindowsOverride = null);
+    await tester.pumpWidget(_app(const About()));
+    await tester.pumpAndSettle();
+    expect(find.text('IRIS'), findsOneWidget);
+    expect(find.text('导出诊断日志'), findsNothing);
   });
 
   test('进度标签: 0 时长不产生 NaN, 末尾 5 秒算 100%', () {

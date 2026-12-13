@@ -15,7 +15,9 @@ bool? debugIsDesktopOverride;
 
 bool get isDesktop => debugIsDesktopOverride ?? _isDesktop;
 
-final bool isWindows = Platform.isWindows;
+/// 测试专用，允许在其他宿主验证 Windows 专属功能。
+bool? debugIsWindowsOverride;
+bool get isWindows => debugIsWindowsOverride ?? Platform.isWindows;
 final bool isLinux = Platform.isLinux;
 final bool isMacOS = Platform.isMacOS;
 final bool isAndroid = Platform.isAndroid;

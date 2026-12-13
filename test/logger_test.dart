@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iris/utils/diagnostic_log.dart';
 import 'package:iris/utils/logger.dart';
+import 'package:iris/utils/platform.dart';
 import 'package:file_picker/file_picker.dart';
 
 class _MockFilePicker extends FilePickerPlatform {
@@ -34,6 +35,12 @@ void main() {
   late _MockFilePicker filePicker;
 
   setUp(() async {
+    final previousPicker = FilePickerPlatform.instance;
+    debugIsWindowsOverride = true;
+    addTearDown(() {
+      debugIsWindowsOverride = null;
+      FilePickerPlatform.instance = previousPicker;
+    });
     directory = await Directory.systemTemp.createTemp('iris-logger-test-');
     resetLoggerForTest();
     setLoggerDirectoryForTest(
@@ -85,6 +92,12 @@ void main() {
         .writeAsString('current\n');
 
     expect(await readDiagnosticLogContents(), 'old\ncurrent\n');
+  });
+
+  test('non-Windows export fails before opening the save dialog', () async {
+    debugIsWindowsOverride = false;
+    await expectLater(exportDiagnosticLog(), throwsUnsupportedError);
+    expect(filePicker.lastBytes, isNull);
   });
 
   test('export uses save dialog and only reads the bounded log tail', () async {
