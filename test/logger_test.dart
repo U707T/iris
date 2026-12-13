@@ -36,7 +36,10 @@ void main() {
   setUp(() async {
     directory = await Directory.systemTemp.createTemp('iris-logger-test-');
     resetLoggerForTest();
-    setLoggerDirectoryForTest(directory);
+    setLoggerDirectoryForTest(
+      directory,
+      enableOnAnyPlatform: !Platform.isWindows,
+    );
     filePicker = _MockFilePicker();
     FilePickerPlatform.instance = filePicker;
   });

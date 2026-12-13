@@ -11,13 +11,14 @@ const int _maxLogLineLength = 4000;
 const int _maxLogBytes = 2 * 1024 * 1024;
 
 Directory? _logDirectory;
+bool? _diagnosticLoggingEnabledForTest;
 Future<void> _writeQueue = Future<void>.value();
 
 /// Keep a small production diagnostic log under the app support directory.
 /// The active file and its single rotated backup stay at or below [_maxLogBytes].
 void logger(String message) {
   if (kDebugMode) log(message);
-  if (!Platform.isWindows) return;
+  if (!(Platform.isWindows || _diagnosticLoggingEnabledForTest == true)) return;
   final normalized = _redactSensitiveUrlParts(
     message.replaceAll(RegExp(r'[\r\n]+'), ' '),
   );
@@ -146,10 +147,15 @@ String _removePartialFirstLine(String text) {
 @visibleForTesting
 void resetLoggerForTest() {
   _logDirectory = null;
+  _diagnosticLoggingEnabledForTest = null;
   _writeQueue = Future<void>.value();
 }
 
 @visibleForTesting
-void setLoggerDirectoryForTest(Directory directory) {
+void setLoggerDirectoryForTest(
+  Directory directory, {
+  bool enableOnAnyPlatform = true,
+}) {
   _logDirectory = directory;
+  _diagnosticLoggingEnabledForTest = enableOnAnyPlatform;
 }
