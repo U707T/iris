@@ -1,6 +1,8 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iris/pages/player/short_video/short_video_pager.dart';
+import 'package:iris/utils/platform.dart';
 
 Future<void> _mount(
   WidgetTester tester, {
@@ -253,4 +255,67 @@ void main() {
       await _close(tester, index);
     },
   );
+
+  testWidgets('a desktop mouse drag cannot flip the page', (tester) async {
+    debugIsDesktopOverride = true;
+    addTearDown(() => debugIsDesktopOverride = null);
+    final index = ValueNotifier(1);
+    final commits = <int>[];
+    await _mount(tester, index: index, commits: commits);
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(PageView)),
+      kind: PointerDeviceKind.mouse,
+    );
+    await gesture.moveBy(const Offset(0, -320));
+    await tester.pump(const Duration(milliseconds: 300));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(_controller(tester).page, closeTo(1, 0.000001));
+    expect(commits, isEmpty);
+    await _close(tester, index);
+  });
+
+  testWidgets('touch and trackpad still flip pages on desktop', (tester) async {
+    debugIsDesktopOverride = true;
+    addTearDown(() => debugIsDesktopOverride = null);
+    for (final kind in [PointerDeviceKind.touch, PointerDeviceKind.trackpad]) {
+      final index = ValueNotifier(0);
+      final commits = <int>[];
+      await _mount(tester, index: index, commits: commits);
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(PageView)),
+        kind: kind,
+      );
+      await gesture.moveBy(const Offset(0, -320));
+      await tester.pump(const Duration(milliseconds: 300));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(
+        _controller(tester).page,
+        closeTo(1, 0.000001),
+        reason: '$kind must still page the feed',
+      );
+      expect(commits, [1]);
+      await _close(tester, index);
+    }
+  });
+
+  testWidgets('a mobile mouse is still allowed to drag', (tester) async {
+    debugIsDesktopOverride = false;
+    addTearDown(() => debugIsDesktopOverride = null);
+    final index = ValueNotifier(0);
+    final commits = <int>[];
+    await _mount(tester, index: index, commits: commits);
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(PageView)),
+      kind: PointerDeviceKind.mouse,
+    );
+    await gesture.moveBy(const Offset(0, -320));
+    await tester.pump(const Duration(milliseconds: 300));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(_controller(tester).page, closeTo(1, 0.000001));
+    expect(commits, [1]);
+    await _close(tester, index);
+  });
 }

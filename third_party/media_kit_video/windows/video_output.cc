@@ -269,11 +269,31 @@ void VideoOutput::SetTextureUpdateCallback(
 void VideoOutput::SetSize(std::optional<int64_t> width,
                           std::optional<int64_t> height) {
   thread_pool_ref_->Post([&, width, height]() {
+    if (destroyed_) {
+      return;
+    }
+    // [iris patch] |CheckAndResize| & |Render| are otherwise queued only from
+    // the mpv update callback, i.e. when a new frame appears. A paused
+    // (preloaded) player never produces one, so a size reported before playback
+    // was applied only after the user had already reached the page: the shared
+    // single-threaded render pool then rebuilt the texture (and registered a new
+    // texture id) while the picture was visible, which shows up as one black
+    // frame / a visible hitch on every switch between different sizes.
+    // |SetSize| already runs on that same render thread, so apply the requested
+    // size right here. See PATCH.md.
+    auto apply_size_change = [this]() {
+      if (destroyed_ || render_context_ == nullptr) {
+        return;
+      }
+      CheckAndResize();
+      Render();
+    };
     if (pixel_buffer_ && width && height && *width > 0 && *height > 0) {
       auto w = *width, h = *height;
       FitSoftwareFrame(w, h);
       width_ = w;
       height_ = h;
+      apply_size_change();
       return;
     }
     if (width.has_value()) {
@@ -304,6 +324,7 @@ void VideoOutput::SetSize(std::optional<int64_t> width,
     } else {
       height_ = std::nullopt;
     }
+    apply_size_change();
   });
 }
 

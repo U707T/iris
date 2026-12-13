@@ -14,6 +14,7 @@ import 'package:iris/store/use_app_store.dart';
 import 'package:iris/utils/logger.dart';
 import 'package:iris/utils/playback_error_reason.dart';
 import 'package:iris/utils/replay_gain.dart';
+import 'package:iris/utils/settle_video_output.dart';
 import 'package:iris/utils/wait_for_first_frame.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -573,6 +574,27 @@ class ShortVideoPool extends ChangeNotifier {
         await waitForFirstFrame(slot.controller);
       }
       if (disposed || token != slot.token) return;
+
+      // Windows: 暂停预载只报编码尺寸，显示尺寸要等解出一帧。若让它留到播放时
+      // 才生效，共享的渲染线程会在画面已经可见时重建纹理 —— 连续切换时的
+      // 闪黑 / 卡一下就是这么来的。只对预载的邻项做（当前项不额外等待）。
+      if (slotFor(currentFeedIndex) != slot) {
+        final settled = await settleVideoOutput(
+          slot.player,
+          // 预载期间用户划到这一页，或这个槽位已经被重新分配给别人：
+          // 立刻收手，别让预载优化变成等待。
+          isBackground: () =>
+              !disposed &&
+              token == slot.token &&
+              slotFor(currentFeedIndex) != slot,
+        );
+        if (disposed || token != slot.token) return;
+        logger(
+          'Short video size settled: file=${file.name}; '
+          'feedIndex=${slot.feedIndex}; complete=$settled; '
+          'videoParams=${slot.player.state.videoParams}',
+        );
+      }
 
       slot.initializing = false;
       logger(

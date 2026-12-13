@@ -234,7 +234,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(plays, 0, reason: '右键不该被当成单击');
 
-    // 6) 鼠标上下拖动仍然翻页（慢拖，避免变成一次甩动）
+    // 6) 鼠标上下拖动不再翻页（PC 上纵向拖一格就换片太容易误触）
     final drag = await tester.startGesture(
       const Offset(200, 450),
       kind: PointerDeviceKind.mouse,
@@ -247,8 +247,25 @@ void main() {
     await tester.pumpAndSettle(const Duration(milliseconds: 50));
     expect(
       usePlayQueueStore().state.currentIndex,
+      0,
+      reason: '桌面端的鼠标拖动不该再交给 PageView 翻页',
+    );
+
+    // 6b) 触屏 / 触控板的上下滑动仍然翻页
+    final swipe = await tester.startGesture(
+      const Offset(200, 450),
+      kind: PointerDeviceKind.touch,
+    );
+    for (var i = 0; i < 10; i++) {
+      await swipe.moveBy(const Offset(0, -35));
+      await tester.pump(const Duration(milliseconds: 32));
+    }
+    await swipe.up();
+    await tester.pumpAndSettle(const Duration(milliseconds: 50));
+    expect(
+      usePlayQueueStore().state.currentIndex,
       1,
-      reason: '纵向拖动仍然交给 PageView 翻页',
+      reason: '触屏 / 触控板的纵向滑动仍然翻页',
     );
 
     // ---- 桌面滚轮真的改到应用音量（手势层 -> store -> 指示条） ----

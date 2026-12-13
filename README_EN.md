@@ -119,7 +119,7 @@ Enter from **More → Short video mode**; press `Esc` / back to exit.
 | Long press                            | Speed up playback (release to restore)               |
 | Tap the volume button                 | Mute / unmute IRIS only                              |
 | Hold the volume button and slide      | Adjust device volume (same as the hardware keys)     |
-| Desktop: wheel / `↑` `↓`             | Previous / next video                                |
+| Desktop: wheel / `↑` `↓`             | Previous / next video (drag no longer pages)         |
 | Desktop: wheel over the volume button | Fine-tune the device volume                          |
 | Desktop: drag the empty top strip     | Move the window (short video mode has no title bar)  |
 

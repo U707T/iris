@@ -52,6 +52,14 @@ Every edit is marked `[iris patch]` in the source. In short:
    the native `size_t` stride and scales both dimensions into 1920×1080 without
    truncating portraits to zero. Empty mpv output parameters start initialized.
 
+6. `SetSize()` applies the requested size on the render thread it already runs
+   on (`CheckAndResize()` + `Render()`, both paths), instead of only storing it
+   for the next mpv frame callback. A paused preload never produces that
+   callback, so the texture used to be rebuilt when playback started — i.e. after
+   the page became visible, which is one black frame / a visible hitch per
+   switch. The replaceable path is guarded by `destroyed_` and a non-null
+   `render_context_`.
+
 Dart-side behaviour, public API and the other platform implementations are unchanged.
 
 ## Removing the fork

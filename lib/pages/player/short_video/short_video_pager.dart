@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:iris/pages/player/short_video/short_video_page_sync.dart';
 import 'package:iris/utils/logger.dart';
+import 'package:iris/utils/platform.dart';
 
 /// A swipe changes playback only after PageView's own settling animation ends.
 /// External navigation animates adjacent pages without feeding back.
@@ -88,11 +89,14 @@ class _ShortVideoPagerState extends State<ShortVideoPager> {
         behavior: ScrollConfiguration.of(context).copyWith(
           scrollbars: false,
           overscroll: false,
-          dragDevices: const {
+          // 桌面端不再接受鼠标按住拖动翻页：鼠标左右滑是「调进度」，纵向拖一格
+          // 就翻页很容易误触，而滚轮 / ↑↓ / 媒体键已经够用。触屏、触控板与
+          // 手写笔的滑动保留（手机本来只能滑）。
+          dragDevices: {
             PointerDeviceKind.touch,
-            PointerDeviceKind.mouse,
             PointerDeviceKind.stylus,
             PointerDeviceKind.trackpad,
+            if (!isDesktop) PointerDeviceKind.mouse,
           },
         ),
         child: PageView.builder(
