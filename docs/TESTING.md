@@ -26,6 +26,8 @@ SDK、pub cache、分析器配置和临时目录应使用当前用户有写权�
 
 [短视频错误分型回归](../test/short_video_pool_lifecycle_test.dart) 覆盖三类后端消息：装载期错误（作废本次 open、可重试）、播放中告警（只记日志、不盖错误卡片）、播放后中断（保留媒体与进度、重试续播而不是重建纹理）。它用替身播放器验证状态机，不证明真实 libmpv 在分辨率切换时的纹理行为。
 
+Windows 桌面端在「设置 → 关于 → 导出诊断日志」导出最近的应用日志（最多约 2 MiB）。本地会保留当前日志及一份滚动日志各约 2 MiB；导出会按原始字节读取最近内容，应用常见凭据遮盖后再交给系统保存。日志可能包含本地文件路径与后端错误详情，分享前仍建议自行检查。短视频黑屏排查时，复现一次后立即导出，以包含本次启动、打开目标、视频参数和播放结果记录。
+
 [持久化健康轮询回归](../test/persistence_health_test.dart) 检查无错误及同一错误持续时不触发重复重建，错误来源/内容变化及恢复时仍通知界面，卸载后取消轮询。[弹层生命周期回归](../test/popup_lifecycle_test.dart) 检查左右弹层在应用/主题重建与尺寸变化时只加载一次并保持滚动位置，小幅拖动回弹、越过阈值后实际弹出路由。它们不替代 Android SAF 与真实播放器验证。
 
 `third_party/media_kit_video` 是 `media_kit_video` 2.0.1 的本地副本，只改 `windows/video_output.cc`（见 [PATCH.md](../third_party/media_kit_video/PATCH.md)），用于规避上游 [media-kit#1484](https://github.com/media-kit/media-kit/issues/1484) 的纹理竞态闪退。它在 `analysis_options.yaml` 里被排除，不参与本项目的静态检查；升级该包前先确认上游是否已修复，修好后按 `PATCH.md` 的步骤移除副本与 `dependency_overrides`。

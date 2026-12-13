@@ -262,6 +262,24 @@
   "export_play_queue": "Export play queue",
   "export_queue_m3u8": "Export queue as M3U8",
   "export_play_history": "Export play history",
+  "export_diagnostic_log": "Export diagnostic log",
+  "diagnostic_log_includes_paths": "May include local paths; review before sharing",
+  "diagnostic_log_saved": "Diagnostic log saved: {path}",
+  "@diagnostic_log_saved": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "diagnostic_log_export_failed": "Failed to export diagnostic log: {error}",
+  "@diagnostic_log_export_failed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
   "import_backup": "Import from backup",
   "backup_saved": "Backup saved",
   "backup_failed": "Backup failed: {error}",

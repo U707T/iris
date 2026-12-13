@@ -262,6 +262,24 @@
   "export_play_queue": "导出播放队列",
   "export_queue_m3u8": "导出为 M3U8",
   "export_play_history": "导出播放历史",
+  "export_diagnostic_log": "导出诊断日志",
+  "diagnostic_log_includes_paths": "日志可能包含本地路径，请确认内容后再分享",
+  "diagnostic_log_saved": "诊断日志已保存：{path}",
+  "@diagnostic_log_saved": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "diagnostic_log_export_failed": "导出诊断日志失败：{error}",
+  "@diagnostic_log_export_failed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
   "import_backup": "从备份导入",
   "backup_saved": "备份已保存",
   "backup_failed": "备份失败：{error}",

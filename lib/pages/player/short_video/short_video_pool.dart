@@ -305,6 +305,11 @@ class ShortVideoPool extends ChangeNotifier {
   /// overlay instead of silently leaving the feed black with no audio.
   void playSlot(ShortVideoSlot slot) {
     final token = slot.token;
+    logger(
+      'Short video play requested: file=${slot.loadedFile?.name}; '
+      'feedIndex=${slot.feedIndex}; token=$token; '
+      'playerPlaying=${slot.player.state.playing}',
+    );
     unawaited(() async {
       try {
         await slot.player.play();
@@ -313,6 +318,10 @@ class ShortVideoPool extends ChangeNotifier {
           await slot.player.pause().catchError((_) {});
           return;
         }
+        logger(
+          'Short video play succeeded: file=${slot.loadedFile?.name}; '
+          'feedIndex=${slot.feedIndex}; token=$token',
+        );
         slot.played = true;
         slot.error = null;
         slot.errorDetail = null;
@@ -324,7 +333,15 @@ class ShortVideoPool extends ChangeNotifier {
             slotFor(currentFeedIndex) != slot) {
           return;
         }
-        logger('Short video play error: $error');
+        try {
+          await slot.player.pause();
+        } catch (pauseError) {
+          logger('Pause player after play failure failed: $pauseError');
+        }
+        logger(
+          'Short video play error: $error; file=${slot.loadedFile?.name}; '
+          'feedIndex=${slot.feedIndex}; activeIndex=$currentFeedIndex',
+        );
         slot.initializing = false;
         slot.error = error.toString();
         slot.errorDetail = error;
@@ -489,6 +506,10 @@ class ShortVideoPool extends ChangeNotifier {
     }
 
     try {
+      logger(
+        'Short video open start: file=${file.name}; '
+        'feedIndex=${slot.feedIndex}; token=$token',
+      );
       // 视频输出必须先于 open 就绪。
       // 播放器刚创建时 VideoController 的视频输出 (纹理 / 画面尺寸) 与 open 是
       // 并行初始化的; 若视频先打开, 包内基于 videoParams 的尺寸同步会因为视频
@@ -532,11 +553,21 @@ class ShortVideoPool extends ChangeNotifier {
 
         // 使用包提供的输出就绪等待（有超时）后再放行播放与邻项。
         // 此信号绑定 controller lifetime，复用槽位时不保证是新媒体首帧。
+        logger(
+          'Short video open completed: file=${file.name}; '
+          'feedIndex=${slot.feedIndex}',
+        );
         await waitForFirstFrame(slot.controller);
       }
       if (disposed || token != slot.token) return;
 
       slot.initializing = false;
+      logger(
+        'Short video load ready: file=${file.name}; '
+        'feedIndex=${slot.feedIndex}; activeIndex=$currentFeedIndex; '
+        'duration=${slot.player.state.duration}; '
+        'videoParams=${slot.player.state.videoParams}',
+      );
       notifyListeners();
 
       // 兜底: 打开后校正一次视频输出尺寸 (Android, 幂等, 正常情况下是空操作)
@@ -552,7 +583,14 @@ class ShortVideoPool extends ChangeNotifier {
         unawaited(_ensureSlotDuration(slot, token));
       }
     } catch (e) {
-      logger('Short video pool open error: $e');
+      logger(
+        'Short video video-output initialization failed: $e; '
+        'file=${file.name}; feedIndex=${slot.feedIndex}',
+      );
+      logger(
+        'Short video pool open error: $e; file=${file.name}; '
+        'feedIndex=${slot.feedIndex}; token=$token',
+      );
       if (!disposed && token == slot.token) {
         slot.initializing = false;
         slot.error = e.toString();

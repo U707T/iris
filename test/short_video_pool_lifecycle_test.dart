@@ -16,6 +16,9 @@ class _State implements PlayerState {
   @override
   Duration get position => const Duration(seconds: 15);
   @override
+  VideoParams get videoParams =>
+      const VideoParams(w: 1920, h: 1080, dw: 1920, dh: 1080);
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 

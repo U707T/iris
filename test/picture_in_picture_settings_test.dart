@@ -77,7 +77,8 @@ void main() {
           const MethodChannel('plugins.flutter.io/path_provider'),
           null,
         );
-    if (supportDir.existsSync()) await supportDir.delete(recursive: true);
+    // Persistent stores retain this directory for the process lifetime. Avoid
+    // deleting it on Windows while store/file handles may still be alive.
   });
 
   tearDown(() => globals.pictureInPictureSupported = false);

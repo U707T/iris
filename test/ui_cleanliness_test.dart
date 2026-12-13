@@ -56,7 +56,9 @@ void main() {
           const MethodChannel('dev.fluttercommunity.plus/package_info'),
           null,
         );
-    if (supportDir.existsSync()) await supportDir.delete(recursive: true);
+    // File key/value stores cache their application-support directory for the
+    // process lifetime. Do not recursively delete the test directory on
+    // Windows while the store (or a pending async write) still owns handles.
   });
 
   setUp(() {
@@ -107,6 +109,7 @@ void main() {
     expect(find.text('轻量级视频播放器'), findsNothing);
     expect(find.text('IRIS'), findsOneWidget);
     expect(find.text('2.7.0'), findsOneWidget);
+    expect(find.text('导出诊断日志'), findsOneWidget);
 
     final tiles = tester.widgetList<ListTile>(find.byType(ListTile));
     expect(tiles, isNotEmpty);

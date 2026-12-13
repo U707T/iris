@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 import 'package:app_links/app_links.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -32,7 +33,19 @@ import 'package:dynamic_color/dynamic_color.dart';
 import 'globals.dart' as globals;
 
 void main(List<String> arguments) async {
-  logger('arguments: $arguments');
+  WidgetsFlutterBinding.ensureInitialized();
+  FlutterError.onError = (details) {
+    logger('Flutter framework error: ${details.exception}\n${details.stack}');
+    FlutterError.presentError(details);
+  };
+  ui.PlatformDispatcher.instance.onError = (error, stack) {
+    logger('Uncaught platform error: $error\n$stack');
+    return false;
+  };
+  logger(
+    'arguments: ${arguments.map((argument) => _redactDiagnosticUri(argument)).toList()}',
+  );
+  logger('IRIS startup: ${DateTime.now().toIso8601String()}');
   // 兼容开关自身不能当作文档路径传给播放队列 (use_play_queue_store 会取 arguments[0])
   globals.arguments = List<String>.from(arguments)
     ..removeWhere((argument) =>
@@ -54,8 +67,6 @@ void main(List<String> arguments) async {
     );
   }
 
-  WidgetsFlutterBinding.ensureInitialized();
-
   // 从上游目录迁移旧数据, 必须早于任何 store 读取。
   final migrated = await dataMigration();
   if (migrated) logger('Legacy data migrated');
@@ -71,7 +82,7 @@ void main(List<String> arguments) async {
   final initUri = await appLinks.getInitialLinkString();
 
   if (initUri != null) {
-    logger('initUri: $initUri');
+    logger('initUri: ${_redactDiagnosticUri(initUri)}');
     globals.initUri = initUri;
   }
 
@@ -142,6 +153,32 @@ Future<void> _waitForStores(
   }
 }
 
+String _redactDiagnosticUri(String uri) {
+  final parsed = Uri.tryParse(uri);
+  if (parsed == null) return uri;
+  final sanitized = parsed.replace(
+    userInfo: parsed.userInfo.isEmpty ? null : '[credentials-redacted]',
+    queryParameters: {
+      for (final entry in parsed.queryParameters.entries)
+        entry.key: switch (entry.key.toLowerCase()) {
+          'token' ||
+          'access_token' ||
+          'password' ||
+          'passwd' ||
+          'secret' ||
+          'signature' ||
+          'sig' ||
+          'auth' ||
+          'api_key' ||
+          'apikey' ||
+          'client_secret' => '[redacted]',
+          _ => entry.value,
+        },
+    },
+  );
+  return sanitized.toString();
+}
+
 class MyApp extends HookWidget {
   const MyApp({super.key});
 
@@ -175,7 +212,7 @@ class MyApp extends HookWidget {
     useEffect(() {
       () async {
         if (uri != null && globals.initUri != uri) {
-          logger('Uri: $uri');
+          logger('Uri: ${_redactDiagnosticUri(uri)}');
           if (Platform.isAndroid) {
             final file = await SafUtil().documentFileFromUri(uri, false);
             if (file != null) {

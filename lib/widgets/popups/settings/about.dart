@@ -11,6 +11,8 @@ import 'package:iris/widgets/dialogs/show_release_dialog.dart';
 import 'package:iris/widgets/popups/settings/dependencies.dart';
 import 'package:iris/utils/get_latest_release.dart';
 import 'package:iris/utils/get_localizations.dart';
+import 'package:iris/utils/diagnostic_log.dart';
+import 'package:iris/utils/logger.dart';
 import 'package:iris/utils/url.dart';
 import 'package:iris/widgets/panel.dart';
 import 'package:iris/widgets/setting_row.dart';
@@ -277,15 +279,15 @@ class About extends HookWidget {
                 Expanded(
                   child: Text(
                     t.legacy_migration_pending(pending.label),
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: scheme.onSurfaceVariant),
                   ),
                 ),
                 TextButton(
                   onPressed: legacyBusy.value
                       ? null
-                      : () => retryLegacyMigration(pending.store, pending.label),
+                      : () =>
+                            retryLegacyMigration(pending.store, pending.label),
                   child: Text(t.legacy_migration_retry),
                 ),
               ],
@@ -296,9 +298,8 @@ class About extends HookWidget {
             padding: const EdgeInsets.fromLTRB(24, 0, 12, 8),
             child: Text(
               legacyMessage.value!,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: scheme.onSurfaceVariant),
             ),
           ),
         PanelSection(
@@ -367,6 +368,39 @@ class About extends HookWidget {
         // 有备份路径。导出 / 导入放在这里，和「保留坏档再重置」同一页。
         PanelSection(
           children: [
+            if (isWindows)
+              SettingRow(
+                icon: Icons.description_outlined,
+                label: t.export_diagnostic_log,
+                value: t.diagnostic_log_includes_paths,
+                onTap: () async {
+                  try {
+                    final path = await exportDiagnosticLog();
+                    if (!context.mounted || path == null) return;
+                    ScaffoldMessenger.maybeOf(context)
+                      ?..hideCurrentSnackBar()
+                      ..showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            t.diagnostic_log_saved(path.toFilePath()),
+                          ),
+                        ),
+                      );
+                  } catch (error) {
+                    logger('Export diagnostic log failed: $error');
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.maybeOf(context)
+                      ?..hideCurrentSnackBar()
+                      ..showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            t.diagnostic_log_export_failed('$error'),
+                          ),
+                        ),
+                      );
+                  }
+                },
+              ),
             SettingRow(
               icon: Icons.playlist_add_rounded,
               label: t.export_play_queue,
