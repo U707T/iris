@@ -52,3 +52,9 @@ app.*.map.json
 
 # l10n
 lib/l10n/app_localizations*.dart
+
+# Local Flutter test diagnostics
+/reports/
+
+# Local Flutter test diagnostics
+/reports/

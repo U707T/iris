@@ -35,7 +35,14 @@ jobs:
       - name: Analyze
         run: flutter analyze
       - name: Test
-        run: flutter test --no-pub
+        run: flutter test --no-pub --reporter expanded --concurrency 1 --file-reporter json:reports/flutter-test-results.json
+      - name: Upload Flutter test report
+        if: always() && hashFiles('reports/flutter-test-results.json') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: flutter-test-results
+          path: reports/flutter-test-results.json
+          if-no-files-found: ignore
       - name: Test CI signing helpers
         run: python -m unittest discover -s test -p '*_test.py'
       - name: Check version strings are consistent
