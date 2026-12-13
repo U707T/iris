@@ -35,6 +35,7 @@ class _Player implements Player {
   final _state = _State();
   int plays = 0;
   int stops = 0;
+  Future<void> Function()? onPlay;
   Future<void> Function()? onStop;
   @override
   PlayerState get state => _state;
@@ -43,6 +44,7 @@ class _Player implements Player {
   @override
   Future<void> play() async {
     plays++;
+    await onPlay?.call();
     _state.playing = true;
   }
 
@@ -87,6 +89,37 @@ List<ShortVideoSlot> _slots([int count = 3]) => [
 ];
 
 void main() {
+  testWidgets('play failure is surfaced as a retryable slot error', (
+    tester,
+  ) async {
+    final slot = _slots(1).single;
+    (slot.player as _Player).onPlay = () async {
+      throw StateError('native play failed');
+    };
+    final pool = ShortVideoPool(
+      buildMedia: (file) => Media(file.uri),
+      initialSlots: [slot],
+      writeProgress: (_) async {},
+      loadSlot: (_, file) async {},
+    );
+    var notifications = 0;
+    pool.addListener(() => notifications++);
+
+    pool.reconcile(0, _items(1));
+    pool.applyPending();
+    await tester.pump();
+    await tester.pump();
+
+    expect(slot.initializing, isFalse);
+    expect(slot.error, contains('native play failed'));
+    expect(slot.errorDetail, isA<StateError>());
+    expect(slot.errorIsRuntime, isFalse);
+    expect(notifications, greaterThan(0));
+
+    pool.dispose();
+    await tester.pump();
+  });
+
   testWidgets('current load completion precedes serial adjacent preloads', (
     tester,
   ) async {

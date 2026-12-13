@@ -180,14 +180,9 @@ MediaPlayer useShortVideoMediaKitPlayer(BuildContext context) {
     // 运行期中断 (播放中的后端报错) 点重试 = 续播: 媒体和进度都还在,
     // 重新 open 只会再走一遍纹理重建, 反而放大 media_kit 的纹理竞态。
     if (slot.error != null && slot.errorIsRuntime) {
-      pool.clearError(slot);
       pool.userPaused = false;
-      try {
-        await slot.player.play();
-        slot.played = true;
-      } catch (e) {
-        logger('Short video resume error: $e');
-      }
+      pool.clearError(slot);
+      pool.playSlot(slot);
       return;
     }
     // 装载失败后点播放 = 重试: 重新 open 一次, 而不是对着空播放器 play()
@@ -200,12 +195,7 @@ MediaPlayer useShortVideoMediaKitPlayer(BuildContext context) {
     // record intent now and let its current generation play after the load.
     if (slot.initializing) return;
     // 播放器可能正在销毁 (模式刚退出), 失败时忽略
-    try {
-      await slot.player.play();
-      slot.played = true;
-    } catch (e) {
-      logger('Short video play error: $e');
-    }
+    pool.playSlot(slot);
   }
 
   Future<void> pause() async {

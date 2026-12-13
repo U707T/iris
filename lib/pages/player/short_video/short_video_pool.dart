@@ -282,8 +282,7 @@ class ShortVideoPool extends ChangeNotifier {
           !active.initializing &&
           active.error == null &&
           !userPaused) {
-        unawaited(active.player.play().catchError((_) {}));
-        active.played = true;
+        playSlot(active);
       }
       // 兜底: 即将展示这条视频时再校正一次画面尺寸 (Android, 幂等)
       if (active != null) {
@@ -300,6 +299,39 @@ class ShortVideoPool extends ChangeNotifier {
       }
     }
     _drainLoads();
+  }
+
+  /// Start playback and surface a backend refusal through the existing error
+  /// overlay instead of silently leaving the feed black with no audio.
+  void playSlot(ShortVideoSlot slot) {
+    final token = slot.token;
+    unawaited(() async {
+      try {
+        await slot.player.play();
+        if (disposed || token != slot.token) return;
+        if (slotFor(currentFeedIndex) != slot || userPaused) {
+          await slot.player.pause().catchError((_) {});
+          return;
+        }
+        slot.played = true;
+        slot.error = null;
+        slot.errorDetail = null;
+        slot.errorIsRuntime = false;
+        notifyListeners();
+      } catch (error) {
+        if (disposed ||
+            token != slot.token ||
+            slotFor(currentFeedIndex) != slot) {
+          return;
+        }
+        logger('Short video play error: $error');
+        slot.initializing = false;
+        slot.error = error.toString();
+        slot.errorDetail = error;
+        slot.errorIsRuntime = false;
+        notifyListeners();
+      }
+    }());
   }
 
   /// Start the current item first; speculation waits for its load to finish,
@@ -512,8 +544,7 @@ class ShortVideoPool extends ChangeNotifier {
 
       // 已成为当前视频则开始播放 (用户主动暂停过 / 已被卸载则跳过)
       if (!userPaused && slotFor(currentFeedIndex) == slot) {
-        unawaited(slot.player.play().catchError((_) {}));
-        slot.played = true;
+        playSlot(slot);
       }
 
       // 个别情况下 mpv 不上报 duration, 兜底轮询并主动刷新界面
