@@ -13,6 +13,7 @@ import 'package:synchronized/synchronized.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'package:media_kit_video/src/utils/query_decoders.dart';
+import 'package:media_kit_video/windows_video_size.dart';
 import 'package:media_kit_video/src/video_controller/platform_video_controller.dart';
 
 /// {@template native_video_controller}
@@ -74,15 +75,17 @@ class NativeVideoController extends PlatformVideoController {
         height = configuration.height {
     videoParamsSubscription = player.stream.videoParams.listen(
       (event) => lock.synchronized(() async {
-        if ([0, null].contains(event.dw) || [0, null].contains(event.dh)) {
-          return;
-        }
-
-        final int handle = await player.handle;
-
         final int width;
         final int height;
-        if (event.rotate == 0 || event.rotate == 180) {
+        if (Platform.isWindows) {
+          final size = windowsVideoSize(event);
+          if (size == null) return;
+          width = size.x;
+          height = size.y;
+        } else if ([0, null].contains(event.dw) ||
+            [0, null].contains(event.dh)) {
+          return;
+        } else if (event.rotate == 0 || event.rotate == 180) {
           width = event.dw ?? 0;
           height = event.dh ?? 0;
         } else {
@@ -95,6 +98,7 @@ class NativeVideoController extends PlatformVideoController {
           return;
         }
 
+        final int handle = await player.handle;
         videoParamsWidth = width;
         videoParamsHeight = height;
 

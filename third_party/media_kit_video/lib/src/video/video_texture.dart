@@ -15,6 +15,7 @@ import 'package:media_kit_video/media_kit_video_controls/media_kit_video_control
 import 'package:media_kit_video/src/utils/dispose_safe_notifer.dart';
 
 import 'package:media_kit_video/src/utils/wakelock.dart';
+import 'package:media_kit_video/windows_video_size.dart';
 import 'package:media_kit_video/src/video_view_parameters.dart';
 import 'package:media_kit_video/src/video_controller/video_controller.dart';
 import 'package:media_kit_video/src/video_controller/platform_video_controller.dart';
@@ -150,7 +151,9 @@ class VideoState extends State<Video> with WidgetsBindingObserver {
   final _subscriptions = <StreamSubscription>[];
   late int? _width = widget.controller.player.state.width;
   late int? _height = widget.controller.player.state.height;
-  late bool _visible = (_width ?? 0) > 0 && (_height ?? 0) > 0;
+  late bool _visible = Platform.isWindows
+      ? windowsVideoSize(widget.controller.player.state.videoParams) != null
+      : (_width ?? 0) > 0 && (_height ?? 0) > 0;
 
   bool _pauseDueToPauseUponEnteringBackgroundMode = false;
   // Public API:
@@ -308,28 +311,37 @@ class VideoState extends State<Video> with WidgetsBindingObserver {
     // Since [ValueNotifier<Rect?>] inside [VideoController] only gets updated by the render loop (i.e. it will not fire when video's width & height are not available etc.), it's important to handle this separately here.
     _subscriptions.addAll(
       [
-        widget.controller.player.stream.width.listen(
-          (value) {
-            _width = value;
-            final visible = (_width ?? 0) > 0 && (_height ?? 0) > 0;
-            if (_visible != visible) {
-              setState(() {
-                _visible = visible;
-              });
-            }
-          },
-        ),
-        widget.controller.player.stream.height.listen(
-          (value) {
-            _height = value;
-            final visible = (_width ?? 0) > 0 && (_height ?? 0) > 0;
-            if (_visible != visible) {
-              setState(() {
-                _visible = visible;
-              });
-            }
-          },
-        ),
+        // Windows width/height streams omit coded-only updates. Observe the
+        // pair atomically, including the empty params emitted on slot reuse.
+        if (Platform.isWindows)
+          widget.controller.player.stream.videoParams.listen((params) {
+            final visible = windowsVideoSize(params) != null;
+            if (_visible != visible) setState(() => _visible = visible);
+          })
+        else ...[
+          widget.controller.player.stream.width.listen(
+            (value) {
+              _width = value;
+              final visible = (_width ?? 0) > 0 && (_height ?? 0) > 0;
+              if (_visible != visible) {
+                setState(() {
+                  _visible = visible;
+                });
+              }
+            },
+          ),
+          widget.controller.player.stream.height.listen(
+            (value) {
+              _height = value;
+              final visible = (_width ?? 0) > 0 && (_height ?? 0) > 0;
+              if (_visible != visible) {
+                setState(() {
+                  _visible = visible;
+                });
+              }
+            },
+          ),
+        ],
       ],
     );
     // --------------------------------------------------

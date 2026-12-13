@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:iris/utils/logger.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+import 'package:media_kit_video/windows_video_size.dart';
 
 VideoController createPlaybackController(Player player) {
   if (!Platform.isWindows) return VideoController(player);
@@ -77,7 +78,10 @@ Future<void> waitForVideoOutput({
   }
 
   void checkSize(VideoParams params) {
-    if (!sized.isCompleted && (params.dw ?? 0) > 0 && (params.dh ?? 0) > 0) {
+    final valid = texture != null
+        ? windowsVideoSize(params) != null
+        : (params.dw ?? 0) > 0 && (params.dh ?? 0) > 0;
+    if (!sized.isCompleted && valid) {
       sized.complete();
     }
   }

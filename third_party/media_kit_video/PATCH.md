@@ -1,8 +1,12 @@
 # media_kit_video 2.0.1 (local fork)
 
 This directory is a verbatim copy of [`media_kit_video` 2.0.1](https://pub.dev/packages/media_kit_video/versions/2.0.1)
-(the `example/` directory was removed) plus Windows rendering fixes in
-`windows/video_output.cc`.
+(the `example/` directory was removed) plus Windows rendering fixes.
+
+On Windows, paused opens may provide only `w/h` without `dw/dh`. The native
+controller and texture widget use `windowsVideoSize` to accept a complete
+coded pair until display dimensions arrive. Empty parameters still hide the
+previous clip when a player is reused.
 
 ## Why
 
@@ -30,7 +34,7 @@ media_kit_video_plugin.dll  std::_Xout_of_range("invalid unordered_map<K, T> key
 Upstream report (still open, no release with a fix): <https://github.com/media-kit/media-kit/issues/1484>.
 `media_kit_video` 2.0.1 is the newest published version, so there is nothing to upgrade to.
 
-## What changed (only `windows/video_output.cc`)
+## Native changes in `windows/video_output.cc`
 
 Every edit is marked `[iris patch]` in the source. In short:
 

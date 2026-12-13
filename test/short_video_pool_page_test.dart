@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iris/models/file.dart';
@@ -8,14 +11,18 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 class _State extends Fake implements PlayerState {
   @override
-  int? get width => 1920;
+  VideoParams get videoParams => const VideoParams(w: 1280, h: 720);
   @override
-  int? get height => 1080;
+  int? get width => null;
+  @override
+  int? get height => null;
   @override
   bool get playing => false;
 }
 
 class _Streams extends Fake implements PlayerStream {
+  @override
+  Stream<VideoParams> videoParams = const Stream.empty();
   @override
   Stream<int?> get width => const Stream.empty();
   @override
@@ -28,12 +35,19 @@ class _Player extends Fake implements Player {
   @override
   PlayerState get state => _State();
   @override
-  PlayerStream get stream => _Streams();
+  final _Streams stream = _Streams();
+}
+
+class _Output extends Fake implements PlatformVideoController {
+  @override
+  final id = ValueNotifier<int?>(7);
+  @override
+  final rect = ValueNotifier<Rect?>(const Rect.fromLTWH(0, 0, 1280, 720));
 }
 
 class _Controller extends Fake implements VideoController {
   @override
-  final Player player = _Player();
+  final _Player player = _Player();
   @override
   final notifier = ValueNotifier<PlatformVideoController?>(null);
 }
@@ -66,6 +80,38 @@ Finder _cover() => find.descendant(
 );
 
 void main() {
+  testWidgets('Windows keeps coded-only clips visible across slot reuse', (
+    tester,
+  ) async {
+    final controller = _Controller();
+    final params = StreamController<VideoParams>.broadcast(sync: true);
+    controller.player.stream.videoParams = params.stream;
+    final output = _Output();
+    controller.notifier.value = output;
+    final slot =
+        ShortVideoSlot(player: controller.player, controller: controller)
+          ..feedIndex = 1
+          ..loadedFile = _b;
+    await _pump(tester, slot);
+    expect(find.byType(Texture), findsOneWidget);
+    for (final next in const [
+      VideoParams(dw: 1280, dh: 720),
+      VideoParams(w: 1280, h: 720),
+    ]) {
+      params.add(const VideoParams());
+      await tester.pump();
+      expect(find.byType(Texture), findsNothing);
+      params.add(next);
+      await tester.pump();
+      expect(find.byType(Texture), findsOneWidget);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    await params.close();
+    controller.notifier.dispose();
+    output.id.dispose();
+    output.rect.dispose();
+  }, skip: !Platform.isWindows);
+
   testWidgets('recycled media stays covered without remounting its renderer', (
     tester,
   ) async {

@@ -4,10 +4,21 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iris/utils/wait_for_first_frame.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/windows_video_size.dart';
 
 void main() {
   const ready = VideoParams(dw: 720, dh: 1280);
   const timeout = Duration(seconds: 1);
+
+  test('Windows uses complete pairs and rotates only when specified', () {
+    expect(windowsVideoSize(const VideoParams(dw: 720, h: 480)), isNull);
+    final coded = windowsVideoSize(const VideoParams(w: 1280, h: 720))!;
+    expect([coded.x, coded.y], [1280, 720]);
+    final display = windowsVideoSize(
+      const VideoParams(w: 720, h: 480, dw: 854, dh: 480, rotate: 90),
+    )!;
+    expect([display.x, display.y], [480, 854]);
+  });
 
   test('Windows placeholder texture cannot release playback', () async {
     final texture = ValueNotifier<Rect?>(const Rect.fromLTWH(0, 0, 1, 1));
@@ -15,7 +26,7 @@ void main() {
     var completed = false;
     final wait = waitForVideoOutput(
       firstFrame: Future.value(),
-      current: () => ready,
+      current: () => const VideoParams(w: 720, h: 1280),
       changes: const Stream.empty(),
       texture: texture,
       timeout: timeout,
