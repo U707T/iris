@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:iris/utils/logger.dart';
+import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 /// 等待视频输出渲染出第一帧 (带超时兜底)。
@@ -18,9 +21,43 @@ Future<void> waitForFirstFrame(
   Duration timeout = const Duration(milliseconds: 800),
 }) async {
   try {
-    await controller.waitUntilFirstFrameRendered.timeout(timeout);
+    await waitForVideoOutput(
+      firstFrame: controller.waitUntilFirstFrameRendered,
+      current: () => controller.player.state.videoParams,
+      changes: controller.player.stream.videoParams,
+      timeout: timeout,
+    );
   } catch (e) {
-    logger('Wait for first frame failed '
-        '(timeout ${timeout.inMilliseconds}ms): $e');
+    logger(
+      'Wait for first frame failed '
+      '(timeout ${timeout.inMilliseconds}ms): $e',
+    );
+  }
+}
+
+/// media_kit 在 open 时重置媒体参数，但控制器的首帧信号只完成一次。
+/// 复用播放器时还要等当前媒体的有效尺寸。两者共用同一个超时预算。
+Future<void> waitForVideoOutput({
+  required Future<void> firstFrame,
+  required VideoParams Function() current,
+  required Stream<VideoParams> changes,
+  required Duration timeout,
+}) async {
+  final sized = Completer<void>();
+  void checkSize(VideoParams params) {
+    if (!sized.isCompleted && (params.dw ?? 0) > 0 && (params.dh ?? 0) > 0) {
+      sized.complete();
+    }
+  }
+
+  checkSize(current());
+  final subscription = sized.isCompleted ? null : changes.listen(checkSize);
+  try {
+    await Future.wait([
+      firstFrame,
+      sized.future,
+    ], eagerError: true).timeout(timeout);
+  } finally {
+    await subscription?.cancel();
   }
 }

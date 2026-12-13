@@ -6,7 +6,7 @@ import 'package:iris/pages/player/short_video/short_video_page_sync.dart';
 import 'package:iris/utils/logger.dart';
 
 /// A swipe changes playback only after PageView's own settling animation ends.
-/// External navigation still animates to its destination without feeding back.
+/// External navigation animates adjacent pages without feeding back.
 class ShortVideoPager extends StatefulWidget {
   const ShortVideoPager({
     super.key,
@@ -26,7 +26,10 @@ class ShortVideoPager extends StatefulWidget {
 }
 
 class _ShortVideoPagerState extends State<ShortVideoPager> {
-  late final _controller = PageController(initialPage: widget.currentIndex);
+  late final _controller = PageController(
+    initialPage: widget.currentIndex,
+    keepPage: false, // The queue owns the position, including on re-entry.
+  );
   late final _sync = ShortVideoPageSync(_controller);
   bool _userScrolling = false;
 

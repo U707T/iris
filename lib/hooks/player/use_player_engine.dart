@@ -105,7 +105,7 @@ PlayerEngine usePlayerEngine(BuildContext context) {
     final bool networkSource = isNetworkPlaybackSource(file.uri);
     var attempt = 0;
     while (true) {
-      await session.load(
+      final loading = session.load(
         identity: (file, currentIndex),
         errors: player.stream.error,
         ready: () async {
@@ -115,18 +115,19 @@ PlayerEngine usePlayerEngine(BuildContext context) {
             );
           } catch (e) {
             logger('Video output not ready: $e');
+            // 不让视频带着失效的输出继续打开，音频文件仍可独立播放。
+            if (file.type == ContentType.video) rethrow;
           }
           await ensurePlaybackTls(player, file.uri);
-        },
-        open: () async {
-          final storage = useStorageStore().findById(file.storageId);
-          final auth = storage?.getAuthForUri(file.uri);
-          // 音量均衡必须在 open 前写进原生播放器；读回失败只记日志（见
-          // utils/replay_gain.dart），不阻塞也不改变「打不开才报错」的语义。
+          // 准备期间可能已换片。让 session 在准备完成后检查代际，再发起 open。
           await applyReplayGain(
             player,
             enabled: useAppStore().state.replayGain,
           );
+        },
+        open: () async {
+          final storage = useStorageStore().findById(file.storageId);
+          final auth = storage?.getAuthForUri(file.uri);
           // Always paused: a cancelled native open must never start old audio.
           await player
               .open(
@@ -147,6 +148,10 @@ PlayerEngine usePlayerEngine(BuildContext context) {
         play: player.play,
       );
 
+      // load 在首次 await 前同步创建代际。旧请求不能借新条目的错误重试旧文件。
+      final int generation = session.generation;
+      await loading;
+      if (!session.isAlive || session.generation != generation) return;
       final Object? loadError = session.loadError;
       if (loadError == null) return;
       if (!networkSource || attempt >= networkLoadRetryCount) return;
@@ -156,7 +161,6 @@ PlayerEngine usePlayerEngine(BuildContext context) {
           reason == PlaybackErrorReason.certificate) {
         return;
       }
-      final int generation = session.generation;
       attempt++;
       logger('Retrying network media load ($attempt): ${file.uri}');
       await Future<void>.delayed(networkLoadRetryDelay * attempt);

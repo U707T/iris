@@ -39,6 +39,7 @@ class _Player implements Player {
   int plays = 0;
   int stops = 0;
   Future<void> Function()? onPlay;
+  Future<void> Function()? onPause;
   Future<void> Function()? onStop;
   @override
   PlayerState get state => _state;
@@ -54,6 +55,7 @@ class _Player implements Player {
   @override
   Future<void> pause() async {
     _state.playing = false;
+    await onPause?.call();
   }
 
   @override
@@ -70,6 +72,8 @@ class _Player implements Player {
 }
 
 class _Video implements VideoController {
+  @override
+  final platform = Completer<PlatformVideoController>();
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -92,6 +96,90 @@ List<ShortVideoSlot> _slots([int count = 3]) => [
 ];
 
 void main() {
+  testWidgets('a stalled video output fails before native setup', (
+    tester,
+  ) async {
+    final slot = _slots(1).single;
+    final pool = ShortVideoPool(
+      buildMedia: (file) => Media(file.uri),
+      initialSlots: [slot],
+    );
+    addTearDown(pool.dispose);
+    pool.reconcile(0, _items(1));
+    pool.applyPending();
+    await tester.pump(const Duration(seconds: 2));
+    expect(slot.initializing, isFalse);
+    expect(slot.errorDetail, isA<TimeoutException>());
+    expect((slot.player as _Player).plays, 0);
+  });
+
+  testWidgets('a jump while neighbours stop resets the reused active slot', (
+    tester,
+  ) async {
+    final queue = _items(8);
+    final stop = Completer<void>();
+    final pool = ShortVideoPool(
+      buildMedia: (file) => Media(file.uri),
+      initialSlots: _slots(),
+      writeProgress: (_) async {},
+      loadSlot: (_, _) async {},
+    );
+    addTearDown(pool.dispose);
+    pool.reconcile(1, queue);
+    pool.applyPending();
+    await tester.pump();
+    final current = pool.slotFor(1)!;
+    for (final index in [0, 2]) {
+      (pool.slotFor(index)!.player as _Player).onStop = () => stop.future;
+    }
+    pool.userPaused = true;
+    await current.player.pause();
+    (current.player as _Player).errors.add('old media stopped');
+    expect(current.errorIsRuntime, isTrue);
+    pool.setPreloadingEnabled(false);
+    pool.applyPending();
+    pool.setPreloadingEnabled(true);
+    pool.reconcile(6, queue);
+    expect(pool.slotFor(6), same(current));
+    expect(pool.userPaused, isFalse);
+    expect(current.error, isNull);
+    expect(current.errorDetail, isNull);
+    expect(current.errorIsRuntime, isFalse);
+    pool.applyPending();
+    await tester.pump();
+    expect(current.player.state.playing, isTrue);
+    stop.complete();
+    await tester.pump();
+  });
+
+  testWidgets('late failure cleanup cannot mark a replacement as failed', (
+    tester,
+  ) async {
+    final slot = _slots(1).single;
+    final player = slot.player as _Player;
+    final pause = Completer<void>();
+    player.onPlay = () async => throw StateError('old failure');
+    player.onPause = () => pause.future;
+    final pool = ShortVideoPool(
+      buildMedia: (file) => Media(file.uri),
+      initialSlots: [slot],
+      writeProgress: (_) async {},
+      loadSlot: (_, _) async {},
+    );
+    addTearDown(pool.dispose);
+    pool.reconcile(0, _items(1));
+    pool.applyPending();
+    await tester.pump();
+    player.onPlay = null;
+    pool.reconcile(0, _items(1, prefix: 'new'));
+    pool.applyPending();
+    await tester.pump();
+    expect(slot.played, isTrue);
+    pause.complete();
+    await tester.pump();
+    expect(slot.error, isNull);
+  });
+
   testWidgets('play failure is surfaced as a retryable slot error', (
     tester,
   ) async {

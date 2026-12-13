@@ -49,8 +49,12 @@ void main() {
         },
       );
       await Future<void>.delayed(Duration.zero);
+      final generation = session.generation;
       errors.add('network disconnected');
       expect(session.error, 'network disconnected');
+      expect(session.loadError, 'network disconnected');
+      expect(session.runtimeError, isNull);
+      expect(session.generation, generation);
       expect(session.initializing, isFalse);
       frame.complete();
       await work;
@@ -154,6 +158,40 @@ void main() {
       await errors.close();
     },
   );
+
+  test('换片后旧准备工作完成不能打开旧片或接管新片的失败', () async {
+    final session = PlaybackLoadSession();
+    addTearDown(session.dispose);
+    final ready = Completer<void>();
+    final opened = <String>[];
+    final old = session.load(
+      identity: 'old',
+      errors: const Stream.empty(),
+      ready: () => ready.future,
+      open: () async => opened.add('old'),
+      firstFrame: () async {},
+      shouldPlay: () => true,
+      play: () async {},
+    );
+    final oldGeneration = session.generation;
+    await session.load(
+      identity: 'new',
+      errors: const Stream.empty(),
+      ready: () async {},
+      open: () async {
+        opened.add('new');
+        throw StateError('new failed');
+      },
+      firstFrame: () async {},
+      shouldPlay: () => true,
+      play: () async {},
+    );
+    ready.complete();
+    await old;
+    expect(session.generation, isNot(oldGeneration));
+    expect(session.error, contains('new failed'));
+    expect(opened, ['new']);
+  });
 
   test('装载失败暴露为 loadError (致命)，不污染 runtimeError', () async {
     final errors = StreamController<String>.broadcast();

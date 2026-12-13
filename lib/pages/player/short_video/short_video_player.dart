@@ -138,21 +138,11 @@ MediaPlayer useShortVideoMediaKitPlayer(BuildContext context) {
   final volume = useAppStore().select(context, (state) => state.volume);
   final isMuted = useAppStore().select(context, (state) => state.isMuted);
 
-  useEffect(() {
-    for (final slot in pool.slots) {
-      if (slot.loadedFile != null) slot.player.setRate(rate);
-    }
-    return;
-  }, [rate]);
-
-  useEffect(() {
-    for (final slot in pool.slots) {
-      if (slot.loadedFile != null) {
-        slot.player.setVolume(isMuted ? 0 : volume.toDouble());
-      }
-    }
-    return;
-  }, [volume, isMuted]);
+  useShortVideoPlaybackSettings(
+    pool.slots,
+    rate: rate,
+    volume: isMuted ? 0 : volume.toDouble(),
+  );
 
   final active =
       pool.slotFor(currentFeedIndex) ?? pool.activeSlot ?? pool.slots.first;
@@ -294,4 +284,37 @@ MediaPlayer useShortVideoMediaKitPlayer(BuildContext context) {
     },
     getStats: () => const {},
   );
+}
+
+/// The pool applies initial settings after video output is ready. An assigned
+/// file alone does not mean the native player can accept commands yet.
+void useShortVideoPlaybackSettings(
+  List<ShortVideoSlot> slots, {
+  required double rate,
+  required double volume,
+}) {
+  // Once output exists, changes must also reach players still in open().
+  final ready = slots.where(
+    (slot) => slot.loadedFile != null && slot.controller.notifier.value != null,
+  );
+  useEffect(() {
+    for (final slot in ready) {
+      unawaited(
+        slot.player.setRate(rate).catchError((Object error) {
+          logger('Short video rate update failed: $error');
+        }),
+      );
+    }
+    return null;
+  }, [rate]);
+  useEffect(() {
+    for (final slot in ready) {
+      unawaited(
+        slot.player.setVolume(volume).catchError((Object error) {
+          logger('Short video volume update failed: $error');
+        }),
+      );
+    }
+    return null;
+  }, [volume]);
 }

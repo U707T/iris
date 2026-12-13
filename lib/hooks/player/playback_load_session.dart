@@ -81,7 +81,7 @@ class PlaybackLoadSession extends ChangeNotifier {
     if (!_alive) return;
     invalidate();
     final generation = _generation;
-    bool current() => _alive && generation == _generation;
+    bool current() => _alive && generation == _generation && !hasError;
     initializing = true;
     loadError = null;
     runtimeError = null;
@@ -91,12 +91,13 @@ class PlaybackLoadSession extends ChangeNotifier {
       if (!current()) return;
       _errors = errors.listen((message) {
         if (!current()) return;
-        // 运行期错误: 保留 loadedIdentity/进度, 界面显示「播放中断」而不是
-        // 「播放失败」; 用户点重试仍可整段重开。
-        runtimeError = message;
+        // 装载期间的后端错误也必须走装载重试。只在已就绪后保留媒体与进度。
+        if (initializing) {
+          loadError = message;
+        } else {
+          runtimeError = message;
+        }
         initializing = false;
-        // A failed load must not resume after its first-frame wait completes.
-        _generation++;
         notifyListeners();
       });
       if (!current()) return;
@@ -108,7 +109,7 @@ class PlaybackLoadSession extends ChangeNotifier {
     } catch (e) {
       if (current()) loadError = e;
     } finally {
-      if (current()) {
+      if (_alive && generation == _generation && initializing) {
         loadedIdentity = hasError ? null : identity;
         initializing = false;
         notifyListeners();

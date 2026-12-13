@@ -200,6 +200,24 @@ void main() {
     await _close(tester, index);
   });
 
+  testWidgets('a distant queue change never paints unassigned pages', (
+    tester,
+  ) async {
+    final index = ValueNotifier(1);
+    final commits = <int>[];
+    final built = <int>{};
+    await _mount(tester, index: index, commits: commits, built: built);
+    built.clear();
+    index.value = 16;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 45));
+    expect(_controller(tester).page, 16);
+    expect(built.intersection({4, 5, 6, 7, 8, 9, 10, 11, 12, 13}), isEmpty);
+    await tester.pumpAndSettle();
+    expect(commits, isEmpty);
+    await _close(tester, index);
+  });
+
   testWidgets('showing a cached page on screen commits its playback index', (
     tester,
   ) async {

@@ -226,6 +226,11 @@ class ShortVideoPool extends ChangeNotifier {
         unawaited(slot.player.pause().catchError((_) {}));
       }
 
+      // 邻项仍在卸载时，跳页可能只能复用当前槽。按媒体而非播放器重置暂停意图。
+      if (identical(slot, _active)) _active = null;
+      slot.error = null;
+      slot.errorDetail = null;
+      slot.errorIsRuntime = false;
       slot.feedIndex = want;
       slot.loadedFile = items[want].file;
       slot.initializing = true;
@@ -337,6 +342,11 @@ class ShortVideoPool extends ChangeNotifier {
           await slot.player.pause();
         } catch (pauseError) {
           logger('Pause player after play failure failed: $pauseError');
+        }
+        if (disposed ||
+            token != slot.token ||
+            slotFor(currentFeedIndex) != slot) {
+          return;
         }
         logger(
           'Short video play error: $error; file=${slot.loadedFile?.name}; '
@@ -584,10 +594,6 @@ class ShortVideoPool extends ChangeNotifier {
       }
     } catch (e) {
       logger(
-        'Short video video-output initialization failed: $e; '
-        'file=${file.name}; feedIndex=${slot.feedIndex}',
-      );
-      logger(
         'Short video pool open error: $e; file=${file.name}; '
         'feedIndex=${slot.feedIndex}; token=$token',
       );
@@ -631,13 +637,9 @@ class ShortVideoPool extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 等待视频输出初始化完成 (带超时兜底: 个别平台上视频输出不可用时也不能卡死)
+  /// 失败或超时交给装载错误处理。继续调用 setPlaylistMode 会再次无限等待输出初始化。
   Future<void> _ensureVideoOutputReady(VideoController controller) async {
-    try {
-      await controller.platform.future.timeout(const Duration(seconds: 2));
-    } catch (e) {
-      logger('Short video pool: video output not ready: $e');
-    }
+    await controller.platform.future.timeout(const Duration(seconds: 2));
   }
 
   /// Android 兜底: 校正视频输出的画面尺寸。

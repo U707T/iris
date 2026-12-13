@@ -23,7 +23,9 @@ class ShortVideoPageSync {
     final generation = ++_generation;
     isSyncing = true;
     try {
-      if (page.round() == target) {
+      // The pool has already reassigned all but the target and its neighbours.
+      // Animating through more distant pages would expose empty black surfaces.
+      if (page.round() == target || (page - target).abs() > 1.000001) {
         // jumpTo cancels the old ScrollActivity even at the same offset.
         controller.jumpToPage(target);
       } else {
