@@ -9,6 +9,8 @@
 #ifndef VIDEO_OUTPUT_H_
 #define VIDEO_OUTPUT_H_
 
+#include <atomic>
+#include <condition_variable>
 #include <optional>
 
 #include <client.h>
@@ -48,7 +50,8 @@ class VideoOutput {
     }
     // S/W
     if (pixel_buffer_ != nullptr && texture_id_) {
-      return pixel_buffer_textures_.at(texture_id_)->width;
+      auto it = pixel_buffer_textures_.find(texture_id_);
+      return it == pixel_buffer_textures_.end() ? 0 : it->second->width;
     }
     return width_.value_or(1);
   }
@@ -59,7 +62,8 @@ class VideoOutput {
     }
     // S/W
     if (pixel_buffer_ != nullptr && texture_id_) {
-      return pixel_buffer_textures_.at(texture_id_)->height;
+      auto it = pixel_buffer_textures_.find(texture_id_);
+      return it == pixel_buffer_textures_.end() ? 0 : it->second->height;
     }
     return height_.value_or(1);
   }
@@ -78,6 +82,8 @@ class VideoOutput {
 
  private:
   void NotifyRender();
+
+  void UnregisterTexture(int64_t id);
 
   void Render();
 
@@ -101,7 +107,8 @@ class VideoOutput {
   // For preventing any asynchronous operations (primarily texture objects
   // deletion after unregister in |Resize|) access this object after
   // destruction.
-  bool destroyed_ = false;
+  std::atomic<bool> destroyed_{false};
+  std::condition_variable textures_released_;
 
   std::mutex textures_mutex_ = std::mutex();
 

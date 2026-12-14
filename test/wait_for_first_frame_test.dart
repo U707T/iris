@@ -74,6 +74,53 @@ void main() {
     },
   );
 
+  test(
+    'Windows waits for the new rotated surface, not the previous clip',
+    () async {
+      final params = StreamController<VideoParams>.broadcast();
+      final texture = ValueNotifier<Rect?>(
+        const Rect.fromLTWH(0, 0, 1920, 1080),
+      );
+      addTearDown(params.close);
+      addTearDown(texture.dispose);
+      var completed = false;
+      final wait = waitForVideoOutput(
+        firstFrame: Future.value(),
+        current: () => const VideoParams(),
+        changes: params.stream,
+        texture: texture,
+        timeout: timeout,
+      ).then((_) => completed = true);
+      params.add(const VideoParams(w: 1280, h: 720));
+      params.add(const VideoParams(dw: 1280, dh: 720, rotate: 90));
+      await Future<void>.delayed(Duration.zero);
+      expect(completed, isFalse);
+      texture.value = const Rect.fromLTWH(0, 0, 1280, 720);
+      await Future<void>.delayed(Duration.zero);
+      expect(completed, isFalse);
+      texture.value = const Rect.fromLTWH(0, 0, 720, 1280);
+      await wait;
+      expect(params.hasListener, isFalse);
+    },
+  );
+
+  test(
+    'Windows accepts the proportional software fallback for portrait 4K',
+    () async {
+      final texture = ValueNotifier<Rect?>(
+        const Rect.fromLTWH(0, 0, 607, 1080),
+      );
+      addTearDown(texture.dispose);
+      await waitForVideoOutput(
+        firstFrame: Future.value(),
+        current: () => const VideoParams(w: 2160, h: 3840),
+        changes: const Stream.empty(),
+        texture: texture,
+        timeout: timeout,
+      );
+    },
+  );
+
   test('missing dimensions time out and release the listener', () async {
     final params = StreamController<VideoParams>.broadcast();
     addTearDown(params.close);

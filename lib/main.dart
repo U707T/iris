@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:app_links/app_links.dart';
@@ -203,39 +204,30 @@ class MyApp extends HookWidget {
         useAppStore().select(context, (state) => state.pureBlackTheme);
 
     final appLinks = useMemoized(() => AppLinks());
-    final String? uri = useStream(appLinks.stringLinkStream).data;
 
     // 持久化 Banner 的「查看」需要在 `MaterialApp.builder` 里推路由，而 builder
     // 位于 Navigator 之上，`Navigator.of(context)` 拿不到它 —— 用一个全局 key。
     final navigatorKey = useMemoized(() => GlobalKey<NavigatorState>(), []);
 
     useEffect(() {
-      () async {
-        if (uri != null && globals.initUri != uri) {
-          logger('Uri: ${_redactDiagnosticUri(uri)}');
-          if (Platform.isAndroid) {
-            final file = await SafUtil().documentFileFromUri(uri, false);
-            if (file != null) {
-              await useAppStore().updateAutoPlay(true);
-              await usePlayQueueStore().update(
-                playQueue: [
-                  PlayQueueItem(
-                    file: fileItemFromUri(
-                      file.uri,
-                      name: file.name,
-                      size: file.length,
-                    ),
-                    index: 0,
-                  ),
-                ],
-                index: 0,
-              );
-            }
-          }
-        }
-      }();
-      return null;
-    }, [uri]);
+      if (!Platform.isAndroid) return null;
+      return listenForMediaIntents(
+        appLinks.stringLinkStream,
+        initialUri: globals.initUri,
+        resolve: (uri) async {
+          final file = await SafUtil().documentFileFromUri(uri, false);
+          if (file == null) return null;
+          return fileItemFromUri(file.uri, name: file.name, size: file.length);
+        },
+        open: (file) async {
+          unawaited(useAppStore().updateAutoPlay(true));
+          await usePlayQueueStore().update(
+            playQueue: [PlayQueueItem(file: file, index: 0)],
+            index: 0,
+          );
+        },
+      );
+    }, [appLinks]);
 
     return DynamicColorBuilder(builder: (
       ColorScheme? lightDynamic,
@@ -335,6 +327,31 @@ class MyApp extends HookWidget {
       );
     });
   }
+}
+
+/// app_links 首次订阅会重放启动 Intent。后续同一 URI 仍是用户主动打开。
+VoidCallback listenForMediaIntents(
+  Stream<String> events, {
+  required String? initialUri,
+  required Future<FileItem?> Function(String) resolve,
+  required Future<void> Function(FileItem) open,
+}) {
+  var generation = 0;
+  final subscription = events.listen((uri) async {
+    final request = ++generation;
+    if (request == 1 && uri == initialUri) return;
+    try {
+      final file = await resolve(uri);
+      if (request != generation || file == null) return;
+      await open(file);
+    } catch (error) {
+      logger('Opening external media failed: $error');
+    }
+  }, onError: (Object error) => logger('Media intent failed: $error'));
+  return () {
+    generation++;
+    unawaited(subscription.cancel());
+  };
 }
 
 /// 持久化 Banner 上的「查看」：直接打开「关于」面板。

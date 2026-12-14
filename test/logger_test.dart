@@ -36,17 +36,14 @@ void main() {
 
   setUp(() async {
     final previousPicker = FilePickerPlatform.instance;
-    debugIsWindowsOverride = true;
     addTearDown(() {
       debugIsWindowsOverride = null;
       FilePickerPlatform.instance = previousPicker;
     });
+    debugIsWindowsOverride = true;
     directory = await Directory.systemTemp.createTemp('iris-logger-test-');
     resetLoggerForTest();
-    setLoggerDirectoryForTest(
-      directory,
-      enableOnAnyPlatform: !Platform.isWindows,
-    );
+    setLoggerDirectoryForTest(directory);
     filePicker = _MockFilePicker();
     FilePickerPlatform.instance = filePicker;
   });
@@ -54,7 +51,13 @@ void main() {
   tearDown(() async {
     await flushDiagnosticLog();
     resetLoggerForTest();
-    await directory.delete(recursive: true);
+    try {
+      await directory.delete(recursive: true);
+    } on FileSystemException {
+      // A Windows file handle may briefly outlive the completed export.
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      if (await directory.exists()) await directory.delete(recursive: true);
+    }
   });
 
   test(

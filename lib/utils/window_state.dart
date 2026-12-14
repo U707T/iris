@@ -9,7 +9,10 @@ import 'package:window_size/window_size.dart' as window_size;
 
 /// 记忆里的窗口位置 / 大小（未开启记忆或数据不完整时返回 null）。
 Rect? windowBoundsFromState(List<double>? bounds) {
-  if (bounds == null || bounds.length != 4) return null;
+  if (bounds == null || bounds.length != 4 ||
+      !bounds.every((n) => n.isFinite) || bounds[2] <= 0 || bounds[3] <= 0) {
+    return null;
+  }
   return Rect.fromLTWH(bounds[0], bounds[1], bounds[2], bounds[3]);
 }
 
@@ -75,6 +78,8 @@ Future<void> applySavedWindowState() async {
     try {
       if (rect != null && await isVisibleOnScreen(rect)) {
         await windowManager.setBounds(rect);
+      } else if (rect != null) {
+        await windowManager.center();
       }
       _restoredBounds = true;
     } catch (e) {
@@ -112,7 +117,7 @@ Future<void> saveCurrentWindowState() async {
   if (!useAppStore().state.rememberWindowSize) return;
 
   try {
-    if (await windowManager.isFullScreen()) return;
+    if (await windowManager.isFullScreen() || await windowManager.isMinimized()) return;
 
     final bool maximized = await windowManager.isMaximized();
 

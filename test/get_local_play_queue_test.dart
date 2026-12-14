@@ -48,6 +48,21 @@ void main() {
     expect(await getLocalPlayQueue('note.txt'), isNull);
   });
 
+  test('找不到目标时不能误播同目录第一个文件', () async {
+    final queue = await getLocalPlayQueue('missing.mp4');
+    expect(queue!.playQueue.single.file.name, 'missing.mp4');
+  });
+
+  test('旧收藏里的裸盘符从根目录读取', () {
+    expect(localDirectoryPath(['D:']), 'D:\\');
+    expect(localDirectoryPath(['D:', '电影']), r'D:\电影');
+  });
+
+  test('大小写不同的文件关联仍选中目标', () async {
+    final queue = await getLocalPlayQueue('B.MKV');
+    expect(queue!.playQueue[queue.currentIndex].file.name, 'b.mkv');
+  }, skip: !Platform.isWindows);
+
   test('目录回扫不可用时降级为"只把目标文件入队"', () {
     final queue = singleFilePlayQueue('/media/movies/A.mkv', ContentType.video);
 

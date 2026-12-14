@@ -79,7 +79,9 @@ class SeekSession {
   void start(Duration from) {
     if (!_alive) return;
     _session++;
-    _identity = _currentIdentity();
+    final identity = _currentIdentity();
+    if (identity != _identity) _lastSettledSaveAt = null;
+    _identity = identity;
     _active = true;
     _base = from;
     _target = from;
@@ -177,7 +179,7 @@ class SeekSession {
         await readPlayer().play();
       } catch (_) {}
     }
-    _saveAfterSettle();
+    if (_current(session)) _saveAfterSettle();
     await Future<void>.delayed(const Duration(milliseconds: 120));
     if (_alive && session == _session) _clearOwnedPreview();
   }

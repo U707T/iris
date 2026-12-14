@@ -1,10 +1,9 @@
-import 'package:collection/collection.dart';
 import 'package:iris/models/file.dart';
 import 'package:iris/models/store/play_queue_state.dart';
 
 /// content:// (SAF) URI 是会话级授权: 重启后不保证还能读,
 /// 因此不能原样写进持久化队列。
-bool isSessionOnlyUri(String uri) => uri.startsWith('content://');
+bool isSessionOnlyUri(String uri) => uri.toLowerCase().startsWith('content:');
 
 /// 返回"可以落盘"的队列状态; 返回 null 表示本次不要写盘。
 ///
@@ -26,11 +25,14 @@ PlayQueueState? persistedQueueState(
   final items = state.playQueue;
   if (items.isEmpty) return state;
 
-  final restorable =
-      items.where((item) => !isSessionOnlyUri(item.file.uri)).toList();
+  final restorable = items
+      .where((item) => !isSessionOnlyUri(item.file.uri))
+      .toList();
   if (restorable.length == items.length) return state;
   if (restorable.isEmpty) {
-    return keepPreviousWhenEmpty ? null : state.copyWith(playQueue: const []);
+    return keepPreviousWhenEmpty
+        ? null
+        : state.copyWith(playQueue: const [], currentIndex: 0);
   }
 
   return state.copyWith(
@@ -45,9 +47,13 @@ int _remapCurrentIndex(
   int currentIndex,
 ) {
   // 停止态 (-1) / 索引本来就失效: 原样保留, 别凭空指到某一条
-  if (!all.any((item) => item.index == currentIndex)) return currentIndex;
+  final position = all.indexWhere((item) => item.index == currentIndex);
+  if (position < 0) return currentIndex;
   if (restorable.any((item) => item.index == currentIndex)) return currentIndex;
 
-  final next = restorable.firstWhereOrNull((item) => item.index > currentIndex);
-  return next?.index ?? restorable.last.index;
+  // 随机播放时 index 是稳定标识，不是当前列表中的位置。
+  for (final item in all.skip(position + 1)) {
+    if (!isSessionOnlyUri(item.file.uri)) return item.index;
+  }
+  return restorable.last.index;
 }

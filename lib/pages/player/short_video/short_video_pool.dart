@@ -45,6 +45,7 @@ class ShortVideoSlot {
 
   /// 是否真正播放过 (未播放过的预载槽位不需要保存进度)
   bool played = false;
+  int _playRequest = 0;
 
   /// 装载序号, 用于丢弃过期的异步结果
   int token = 0;
@@ -313,7 +314,11 @@ class ShortVideoPool extends ChangeNotifier {
   /// Start playback and surface a backend refusal through the existing error
   /// overlay instead of silently leaving the feed black with no audio.
   void playSlot(ShortVideoSlot slot) {
+    if (disposed || slot != activeSlot || userPaused || slot.initializing) {
+      return;
+    }
     final token = slot.token;
+    final request = ++slot._playRequest;
     logger(
       'Short video play requested: file=${slot.loadedFile?.name}; '
       'feedIndex=${slot.feedIndex}; token=$token; '
@@ -322,8 +327,10 @@ class ShortVideoPool extends ChangeNotifier {
     unawaited(() async {
       try {
         await slot.player.play();
-        if (disposed || token != slot.token) return;
-        if (slotFor(currentFeedIndex) != slot || userPaused) {
+        if (disposed || request != slot._playRequest) return;
+        if (token != slot.token ||
+            slotFor(currentFeedIndex) != slot ||
+            userPaused) {
           await slot.player.pause().catchError((_) {});
           return;
         }
@@ -338,6 +345,7 @@ class ShortVideoPool extends ChangeNotifier {
         notifyListeners();
       } catch (error) {
         if (disposed ||
+            request != slot._playRequest ||
             token != slot.token ||
             slotFor(currentFeedIndex) != slot) {
           return;
@@ -348,6 +356,7 @@ class ShortVideoPool extends ChangeNotifier {
           logger('Pause player after play failure failed: $pauseError');
         }
         if (disposed ||
+            request != slot._playRequest ||
             token != slot.token ||
             slotFor(currentFeedIndex) != slot) {
           return;
@@ -578,7 +587,7 @@ class ShortVideoPool extends ChangeNotifier {
       // Windows: 暂停预载只报编码尺寸，显示尺寸要等解出一帧。若让它留到播放时
       // 才生效，共享的渲染线程会在画面已经可见时重建纹理 —— 连续切换时的
       // 闪黑 / 卡一下就是这么来的。只对预载的邻项做（当前项不额外等待）。
-      if (slotFor(currentFeedIndex) != slot) {
+      if (Platform.isWindows && slotFor(currentFeedIndex) != slot) {
         final settled = await settleVideoOutput(
           slot.player,
           // 预载期间用户划到这一页，或这个槽位已经被重新分配给别人：

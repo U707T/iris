@@ -34,9 +34,7 @@ media_kit_video_plugin.dll  std::_Xout_of_range("invalid unordered_map<K, T> key
 Upstream report (still open, no release with a fix): <https://github.com/media-kit/media-kit/issues/1484>.
 `media_kit_video` 2.0.1 is the newest published version, so there is nothing to upgrade to.
 
-## Native changes in `windows/video_output.cc`
-
-Every edit is marked `[iris patch]` in the source. In short:
+## Windows video output changes
 
 1. `Resize()` — takes the old id under `textures_mutex_` and clears `texture_id_` **before**
    unregistering/rebuilding the surface, and publishes the new id only after the new
@@ -60,7 +58,22 @@ Every edit is marked `[iris patch]` in the source. In short:
    switch. The replaceable path is guarded by `destroyed_` and a non-null
    `render_context_`.
 
-Dart-side behaviour, public API and the other platform implementations are unchanged.
+7. `VideoOutputManager` queues create, resize and dispose requests in arrival
+   order on one worker. This worker is separate from the render thread, since
+   creation and disposal wait for work on that thread. The plugin drains the
+   manager before destroying its main-thread callback queue.
+8. `VideoOutput` stops mpv updates and drains resizes before retiring its last
+   texture. Each raster callback checks its own descriptor. Disposal waits for
+   all registered descriptors, including old ones still being retired, then
+   releases mpv while its GL context is current. An empty registry needs no
+   callback. The Windows controller reports initialization failure for id -1.
+9. The initial 1x1 Windows texture completes controller setup only. The first
+   frame signal waits for video dimensions. If registration fails during a
+   resize, the next update retries even when the surface size already matches.
+
+The public API is unchanged. IRIS also checks the current media dimensions
+against the reported texture, including the software fallback size. A match
+is not a GPU presentation acknowledgment, especially for same-size clips.
 
 ## Removing the fork
 

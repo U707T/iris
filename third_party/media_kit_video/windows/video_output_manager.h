@@ -46,7 +46,9 @@ class VideoOutputManager {
   ~VideoOutputManager();
 
  private:
-  std::mutex mutex_ = std::mutex();
+  // Serialize platform requests in arrival order. This must be separate from
+  // the render worker: VideoOutput construction and disposal wait on it.
+  ThreadPool requests_{1};
   // All the operations involving ANGLE or EGL or libmpv must be performed on
   // same single thread to prevent any race conditions or invalid ANGLE usage.
   // Not doing so results in access violations & crashes.

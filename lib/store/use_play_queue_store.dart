@@ -37,6 +37,13 @@ class PlayQueueStore extends PersistentStore<PlayQueueState> {
   @override
   Future<List<String>> resetFailedState() => super.resetFailedState();
 
+  // retryLoad 和 dispose 也可能直接保存内存状态。
+  @override
+  Future<void> save(PlayQueueState state) async {
+    final snapshot = persistedQueueState(state);
+    if (snapshot != null) await super.save(snapshot);
+  }
+
   /// 统一落盘入口: update / updateCurrentIndex / add / remove 必须走同一判定,
   /// 否则会出现"索引被存了、队列却没存"的错位 (重启后索引指向不存在的条目)。
   ///
@@ -49,7 +56,7 @@ class PlayQueueStore extends PersistentStore<PlayQueueState> {
       keepPreviousWhenEmpty: keepPreviousWhenEmpty,
     );
     if (snapshot == null) return;
-    await save(snapshot);
+    await super.save(snapshot);
   }
 
   Future<void> update({
@@ -253,10 +260,8 @@ class PlayQueueStore extends PersistentStore<PlayQueueState> {
             ],
             currentIndex: 0,
           );
-          // 与桌面 / 在线两条路径一致：从 Intent 打开的目标也要立刻落盘。
-          // 少了这一步，「打开方式 → IRIS」播放后直接退出，下次启动会回到
-          // 上一次的队列，而 autoPlay 已经是 true，于是自动播的是旧文件。
-          await persistence.save(state);
+          final snapshot = persistedQueueState(state);
+          if (snapshot != null) await persistence.save(snapshot);
           return state;
         }
       }

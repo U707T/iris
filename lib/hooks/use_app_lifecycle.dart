@@ -72,7 +72,11 @@ void useAppLifecycle() {
 
     logger('App lifecycle state: $appLifecycleState');
     try {
-      unawaited(context.read<MediaPlayer>().saveProgress());
+      unawaited(
+        context.read<MediaPlayer>().saveProgress().catchError((Object e) {
+          logger('Save progress on background failed: $e');
+        }),
+      );
     } catch (e) {
       logger('App lifecycle state error: $e');
     }
@@ -124,7 +128,8 @@ void useAppLifecycle() {
   // 只有位置前进超过 20s 才真正写盘 (历史是整份 JSON 加密写, 别写太勤)。
   final lastAutoSavePosition = useRef<Duration?>(null);
   useEffect(() {
-    final timer = Timer.periodic(const Duration(seconds: 30), (_) {
+    lastAutoSavePosition.value = null;
+    final timer = Timer.periodic(const Duration(seconds: 30), (tick) async {
       if (!context.mounted) return;
       try {
         final player = context.read<MediaPlayer>();
@@ -135,12 +140,12 @@ void useAppLifecycle() {
             (player.position - last).inMilliseconds.abs() < 20000) {
           return;
         }
-        lastAutoSavePosition.value = player.position;
-        unawaited(player.saveProgress());
+        await player.saveProgress();
+        if (tick.isActive) lastAutoSavePosition.value = player.position;
       } catch (e) {
         logger('Auto save progress failed: $e');
       }
     });
     return timer.cancel;
-  }, const []);
+  }, [file, currentIndex]);
 }

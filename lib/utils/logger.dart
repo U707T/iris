@@ -16,16 +16,16 @@ class _LoggerContext {
   bool enabledOnAnyPlatform = false;
 }
 
-final Map<Zone, _LoggerContext> _contexts = <Zone, _LoggerContext>{};
+final Expando<_LoggerContext> _contexts = Expando<_LoggerContext>(
+  'IRIS diagnostic logger contexts',
+);
 final _LoggerContext _productionContext = _LoggerContext();
-
-_LoggerContext get _context => _contexts[Zone.current] ?? _productionContext;
 
 /// Keep a small production diagnostic log under the app support directory.
 /// The active file and its single rotated backup stay at or below [_maxLogBytes].
 void logger(String message) {
   if (kDebugMode) log(message);
-  final context = _context;
+  final context = _contexts[Zone.current] ?? _productionContext;
   if (!(Platform.isWindows || context.enabledOnAnyPlatform)) return;
   final normalized = _redactSensitiveUrlParts(
     message.replaceAll(RegExp(r'[\r\n]+'), ' '),
@@ -71,7 +71,8 @@ Future<void> _appendLogLine(String line, _LoggerContext context) async {
 }
 
 /// Writes an explicit startup marker even if no application logger call occurs.
-Future<void> flushDiagnosticLog() => _context.queue;
+Future<void> flushDiagnosticLog() =>
+    (_contexts[Zone.current] ?? _productionContext).queue;
 
 String _redactSensitiveUrlParts(String value) => value
     .replaceAllMapped(
@@ -91,7 +92,8 @@ String redactDiagnosticTextForTest(String value) =>
     _redactSensitiveUrlParts(value);
 
 Future<List<File>> diagnosticLogFiles() async {
-  final directory = _context.directory ??=
+  final context = _contexts[Zone.current] ?? _productionContext;
+  final directory = context.directory ??=
       await getApplicationSupportDirectory();
   return [
     File('${directory.path}${Platform.pathSeparator}iris.log.1'),
@@ -156,7 +158,7 @@ String _removePartialFirstLine(String text) {
 /// Test hook for isolated logger tests.
 @visibleForTesting
 void resetLoggerForTest() {
-  _contexts.remove(Zone.current);
+  _contexts[Zone.current] = null;
 }
 
 @visibleForTesting
@@ -164,7 +166,7 @@ void setLoggerDirectoryForTest(
   Directory directory, {
   bool enableOnAnyPlatform = true,
 }) {
-  final context = _contexts.putIfAbsent(Zone.current, _LoggerContext.new);
+  final context = _contexts[Zone.current] ??= _LoggerContext();
   context
     ..directory = directory
     ..enabledOnAnyPlatform = enableOnAnyPlatform;

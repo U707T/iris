@@ -336,14 +336,19 @@ Future<PlayQueueState?> _scanLocalPlayQueue(_LocalPlayQueueScan request) async {
       .map((entry) => PlayQueueItem(file: entry.value, index: entry.key))
       .toList();
 
-  final clickedIndex = filteredFiles.indexWhere(
+  var clickedIndex = filteredFiles.indexWhere(
     (file) => file.uri == request.filePath,
   );
-
-  final index = clickedIndex < 0 ? 0 : clickedIndex;
+  if (clickedIndex < 0 && Platform.isWindows) {
+    clickedIndex = filteredFiles.indexWhere(
+      (file) => p.windows.equals(file.uri, request.filePath),
+    );
+  }
+  // 文件已移动、扫描结果不完整时，不能把目录第一条当作用户的选择。
+  if (clickedIndex < 0) return null;
   return PlayQueueState(
     playQueue: playQueue,
-    currentIndex: index < 0 || index >= playQueue.length ? 0 : index,
+    currentIndex: clickedIndex,
   );
 }
 
@@ -390,6 +395,14 @@ Future<void> pickLocalFile() async {
   }
 }
 
+// 旧收藏和盘符列表使用裸盘符。Windows 的 D: 指向该盘的当前工作目录。
+String localDirectoryPath(List<String> path) {
+  if (path.isNotEmpty && RegExp(r'^[A-Za-z]:$').hasMatch(path.first)) {
+    return p.windows.joinAll(['${path.first}\\', ...path.skip(1)]);
+  }
+  return p.joinAll(path);
+}
+
 Future<List<FileItem>> getLocalFiles(
   LocalStorage storage,
   List<String> path, {
@@ -397,7 +410,7 @@ Future<List<FileItem>> getLocalFiles(
   DirectoryScan? scan,
 }) async {
   if (scan?.isCancelled == true) return [];
-  final directoryPath = p.joinAll(path);
+  final directoryPath = localDirectoryPath(path);
   final directory = Directory(directoryPath);
   final exists = await directory.exists();
   if (scan?.isCancelled == true) return [];

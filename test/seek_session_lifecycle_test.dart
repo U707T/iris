@@ -27,6 +27,38 @@ MediaPlayer _player({
 );
 
 void main() {
+  testWidgets('switching media during resume cannot save the next entry', (
+    tester,
+  ) async {
+    final gate = Completer<void>();
+    final preview = ValueNotifier<Duration?>(null);
+    var entry = 1;
+    final saved = <int>[];
+    final player = _player(seek: (_) async {}, play: () => gate.future);
+    final session = SeekSession(
+      readPlayer: () => player,
+      readIdentity: () => entry,
+      preview: preview,
+      onSettled: () async => saved.add(entry),
+    );
+    session.start(Duration.zero);
+    session.end();
+    await tester.pump();
+    entry = 2;
+    gate.complete();
+    await tester.pump();
+    expect(saved, isEmpty);
+    for (entry = 2; entry <= 3; entry++) {
+      session.start(Duration.zero);
+      session.end();
+      await tester.pump();
+    }
+    expect(saved, [2, 3]);
+    await tester.pump(const Duration(milliseconds: 150));
+    session.dispose();
+    preview.dispose();
+  });
+
   testWidgets('old slow seek cannot resume a new drag', (tester) async {
     final gate = Completer<void>();
     final preview = ValueNotifier<Duration?>(null);

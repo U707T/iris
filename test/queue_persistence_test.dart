@@ -18,6 +18,18 @@ PlayQueueState _state(List<PlayQueueItem> items, int currentIndex) =>
 
 void main() {
   group('persistedQueueState', () {
+    test('随机队列按显示顺序寻找下一条可恢复媒体', () {
+      final snapshot = persistedQueueState(_state([
+        _item(9, '/v/before.mp4'),
+        _item(7, 'content://media/7'),
+        _item(2, 'CONTENT://media/2'),
+        _item(1, '/v/next.mp4'),
+        _item(5, '/v/last.mp4'),
+      ], 7))!;
+      expect(snapshot.playQueue.map((e) => e.index), [9, 1, 5]);
+      expect(snapshot.currentIndex, 1);
+    });
+
     test('没有 content:// 条目: 原样返回', () {
       final state = _state([
         _item(0, '/v/a.mp4'),

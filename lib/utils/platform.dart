@@ -1,6 +1,7 @@
 import 'dart:io';
 
 /// 桌面宿主的判定结果 (进程内固定)。
+final bool _isWindows = Platform.isWindows;
 final bool _isDesktop =
     Platform.isWindows || Platform.isLinux || Platform.isMacOS;
 
@@ -17,7 +18,7 @@ bool get isDesktop => debugIsDesktopOverride ?? _isDesktop;
 
 /// 测试专用，允许在其他宿主验证 Windows 专属功能。
 bool? debugIsWindowsOverride;
-bool get isWindows => debugIsWindowsOverride ?? Platform.isWindows;
+bool get isWindows => debugIsWindowsOverride ?? _isWindows;
 final bool isLinux = Platform.isLinux;
 final bool isMacOS = Platform.isMacOS;
 final bool isAndroid = Platform.isAndroid;

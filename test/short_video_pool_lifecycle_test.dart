@@ -35,6 +35,7 @@ class _Player implements Player {
   final errors = StreamController<String>.broadcast(sync: true);
   final _state = _State();
   int plays = 0;
+  Completer<void>? playGate;
   @override
   PlayerState get state => _state;
   @override
@@ -42,6 +43,8 @@ class _Player implements Player {
   @override
   Future<void> play() async {
     plays++;
+    final gate = playGate;
+    if (gate != null) await gate.future;
     _state.playing = true;
   }
 
@@ -84,6 +87,31 @@ ShortVideoSlot _slot() =>
     ShortVideoSlot(player: _Player(), controller: _Video());
 
 void main() {
+  testWidgets('late play cannot keep sounding after the queue is cleared', (
+    tester,
+  ) async {
+    final slot = _slot();
+    final player = slot.player as _Player;
+    final gate = player.playGate = Completer<void>();
+    final pool = ShortVideoPool(
+      buildMedia: (file) => Media(file.uri),
+      initialSlots: [slot],
+      loadSlot: (_, _) async {},
+      writeProgress: (_) async {},
+    );
+    pool.reconcile(0, [_item('/a.mp4')]);
+    pool.applyPending();
+    await tester.pump();
+    expect(player.plays, 1);
+    pool.reconcile(-1, const []);
+    pool.applyPending();
+    await tester.pump();
+    gate.complete();
+    await tester.pump();
+    expect(player.state.playing, isFalse);
+    pool.dispose();
+  });
+
   testWidgets(
     'replacing a paused queue resets pause even when slot is reused',
     (tester) async {

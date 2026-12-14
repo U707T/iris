@@ -143,59 +143,52 @@ VideoOutput::VideoOutput(int64_t handle,
 
 VideoOutput::~VideoOutput() {
   destroyed_ = true;
-  // [iris patch] Unpublish the texture id before the maps are cleared below.
-  // Previously |texture_id_| stayed non-zero until after the maps had been
-  // emptied, so a raster-thread populate could still pass the `if
-  // (texture_id_)` check and throw from unordered_map::at().
-  int64_t texture_id = 0;
+  // Stop mpv notifications and finish queued resizes before taking the last
+  // texture id. During Resize the id can temporarily be zero.
+  thread_pool_ref_->Post([this]() {
+    if (render_context_) {
+      mpv_render_context_set_update_callback(render_context_, nullptr, nullptr);
+    }
+  }).wait();
+  int64_t last_id;
   {
     std::lock_guard<std::mutex> lock(textures_mutex_);
-    texture_id = texture_id_;
+    last_id = texture_id_;
     texture_id_ = 0;
   }
-  auto promise = std::promise<void>();
-  if (texture_id) {
-    registrar_->texture_registrar()->UnregisterTexture(
-        texture_id, [&, texture_id]() {
-          // Add one more task into the thread pool queue & exit the destructor
-          // only when it gets executed. This will ensure that all the tasks
-          // posted to the thread pool i.e. render or resize before this are
-          // executed (and won't reference the dead object anymore), most
-          // notably |CheckAndResize| & |Render|.
-          auto future = thread_pool_ref_->Post([&, id = texture_id]() {
-            std::cout << "media_kit: VideoOutput: Free Texture: " << id
-                      << std::endl;
-            std::cout << "VideoOutput::~VideoOutput: "
-                      << reinterpret_cast<int64_t>(handle_) << std::endl;
-            std::lock_guard<std::mutex> lock(textures_mutex_);
-            texture_variants_.clear();
-            // H/W
-            textures_.clear();
-            // S/W
-            pixel_buffer_textures_.clear();
-            // Free (call destructor) |ANGLESurfaceManager| through the thread
-            // pool. This will ensure synchronized EGL or ANGLE usage & won't
-            // conflict with |Render| or |CheckAndResize| of other
-            // |VideoOutput|s.
-            surface_manager_.reset(nullptr);
-            promise.set_value();
-          });
-        });
+  UnregisterTexture(last_id);
+  {
+    std::unique_lock<std::mutex> lock(textures_mutex_);
+    textures_released_.wait(lock, [this]() { return texture_variants_.empty(); });
   }
+  thread_pool_ref_->Post([this]() {
+    if (render_context_) {
+      if (surface_manager_) surface_manager_->MakeCurrent(true);
+      mpv_render_context_free(render_context_);
+      if (surface_manager_) surface_manager_->MakeCurrent(false);
+    }
+    surface_manager_.reset();
+  }).wait();
+}
 
-  promise.get_future().wait();
-
-  thread_pool_ref_->Post([render_context = render_context_]() {
-    mpv_render_context_free(render_context);
+void VideoOutput::UnregisterTexture(int64_t id) {
+  if (!id) return;
+  registrar_->texture_registrar()->UnregisterTexture(id, [this, id]() {
+    std::lock_guard<std::mutex> lock(textures_mutex_);
+    texture_variants_.erase(id);
+    textures_.erase(id);
+    pixel_buffer_textures_.erase(id);
+    if (texture_variants_.empty()) textures_released_.notify_one();
   });
 }
 
 void VideoOutput::NotifyRender() {
-  if (destroyed_) {
-    return;
-  }
-  thread_pool_ref_->Post(std::bind(&VideoOutput::CheckAndResize, this));
-  thread_pool_ref_->Post(std::bind(&VideoOutput::Render, this));
+  if (destroyed_) return;
+  thread_pool_ref_->Post([this]() {
+    if (destroyed_) return;
+    CheckAndResize();
+    Render();
+  });
 }
 
 void VideoOutput::Render() {
@@ -262,8 +255,19 @@ void VideoOutput::Render() {
 
 void VideoOutput::SetTextureUpdateCallback(
     std::function<void(int64_t, int64_t, int64_t)> callback) {
-  texture_update_callback_ = callback;
-  texture_update_callback_(texture_id_, GetVideoWidth(), GetVideoHeight());
+  thread_pool_ref_->Post([this, callback]() {
+    texture_update_callback_ = callback;
+    int64_t id = -1, w = 0, h = 0;
+    {
+      std::lock_guard<std::mutex> lock(textures_mutex_);
+      if (texture_id_ && render_context_) {
+        id = texture_id_;
+        w = width();
+        h = height();
+      }
+    }
+    texture_update_callback_(id, w, h);
+  });
 }
 
 void VideoOutput::SetSize(std::optional<int64_t> width,
@@ -335,28 +339,13 @@ void VideoOutput::CheckAndResize() {
     // Invalid.
     return;
   }
-  int64_t current_width = -1, current_height = -1;
-  if (surface_manager_ != nullptr) {
-    current_width = surface_manager_->width();
-    current_height = surface_manager_->height();
-  }
-  if (pixel_buffer_ != nullptr) {
-    // [iris patch] find() instead of at(): the descriptor may be gone.
+  {
+    // A failed registration leaves no usable texture, even if ANGLE has
+    // already resized its surface. Retry on the next update in either mode.
     std::lock_guard<std::mutex> lock(textures_mutex_);
-    auto it = pixel_buffer_textures_.find(texture_id_);
-    if (it == pixel_buffer_textures_.end()) {
+    if (texture_id_ && required_width == width() && required_height == height()) {
       return;
     }
-    current_width = it->second->width;
-    current_height = it->second->height;
-  }
-  // Currently rendered video output dimensions.
-  // Either H/W or S/W rendered.
-  assert(current_width > 0);
-  assert(current_height > 0);
-  if (required_width == current_width && required_height == current_height) {
-    // No creation of new texture required.
-    return;
   }
   Resize(required_width, required_height);
 }
@@ -375,31 +364,7 @@ void VideoOutput::Resize(int64_t required_width, int64_t required_height) {
     texture_id_ = 0;
   }
   // Unregister previously registered texture & delete underlying objects.
-  if (previous_texture_id) {
-    registrar_->texture_registrar()->UnregisterTexture(
-        previous_texture_id, [&, id = previous_texture_id]() {
-          if (id) {
-            std::cout << "media_kit: VideoOutput: Free Texture: " << id
-                      << std::endl;
-            std::lock_guard<std::mutex> lock(textures_mutex_);
-            if (destroyed_) {
-              return;
-            }
-            if (texture_variants_.find(id) != texture_variants_.end()) {
-              texture_variants_.erase(id);
-            }
-            // H/W
-            if (textures_.find(id) != textures_.end()) {
-              textures_.erase(id);
-            }
-            // S/W
-            if (pixel_buffer_textures_.find(id) !=
-                pixel_buffer_textures_.end()) {
-              pixel_buffer_textures_.erase(id);
-            }
-          }
-        });
-  }
+  UnregisterTexture(previous_texture_id);
   // H/W
   if (surface_manager_ != nullptr) {
     // Destroy internal ID3D11Texture2D & EGLSurface & create new with updated
@@ -416,10 +381,12 @@ void VideoOutput::Resize(int64_t required_width, int64_t required_height) {
     texture->format = kFlutterDesktopPixelFormatBGRA8888;
     auto texture_variant =
         std::make_unique<flutter::TextureVariant>(flutter::GpuSurfaceTexture(
-            kFlutterDesktopGpuSurfaceTypeDxgiSharedHandle, [&](auto, auto) {
+            kFlutterDesktopGpuSurfaceTypeDxgiSharedHandle,
+            [this, descriptor = texture.get()](auto, auto) {
               std::lock_guard<std::mutex> lock(textures_mutex_);
               const auto it = textures_.find(texture_id_);
-              if (texture_id_ && it != textures_.end()) {
+              if (texture_id_ && it != textures_.end() &&
+                  it->second.get() == descriptor && surface_manager_) {
                 surface_manager_->Read();
                 return it->second.get();
               }
@@ -428,6 +395,7 @@ void VideoOutput::Resize(int64_t required_width, int64_t required_height) {
     // Register new texture.
     const int64_t new_texture_id =
         registrar_->texture_registrar()->RegisterTexture(texture_variant.get());
+    if (new_texture_id <= 0) return;
     std::cout << "media_kit: VideoOutput: Create Texture: " << new_texture_id
               << std::endl;
     int64_t published_texture_id = 0;
@@ -453,10 +421,11 @@ void VideoOutput::Resize(int64_t required_width, int64_t required_height) {
     pixel_buffer_texture->release_context = nullptr;
     pixel_buffer_texture->release_callback = [](void*) {};
     auto texture_variant = std::make_unique<flutter::TextureVariant>(
-        flutter::PixelBufferTexture([&](auto, auto) {
+        flutter::PixelBufferTexture([this, descriptor = pixel_buffer_texture.get()](auto, auto) {
           std::lock_guard<std::mutex> lock(textures_mutex_);
           const auto it = pixel_buffer_textures_.find(texture_id_);
-          if (texture_id_ && it != pixel_buffer_textures_.end()) {
+          if (texture_id_ && it != pixel_buffer_textures_.end() &&
+              it->second.get() == descriptor) {
             return it->second.get();
           }
           return (FlutterDesktopPixelBuffer*)nullptr;
@@ -464,6 +433,7 @@ void VideoOutput::Resize(int64_t required_width, int64_t required_height) {
     // Register new texture.
     const int64_t new_texture_id =
         registrar_->texture_registrar()->RegisterTexture(texture_variant.get());
+    if (new_texture_id <= 0) return;
     std::cout << "media_kit: VideoOutput: Create Texture: " << new_texture_id
               << std::endl;
     int64_t published_texture_id = 0;

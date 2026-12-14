@@ -65,39 +65,51 @@ Future<void> waitForVideoOutput({
   ValueListenable<Rect?>? texture,
   required Duration timeout,
 }) async {
-  final sized = Completer<void>();
-  final surface = Completer<void>();
-  void checkTexture() {
-    final rect = texture?.value;
-    if (!surface.isCompleted &&
-        rect != null &&
-        rect.width > 1 &&
-        rect.height > 1) {
-      surface.complete();
+  final ready = Completer<void>();
+  var params = current();
+  void checkOutput() {
+    if (ready.isCompleted) return;
+    if (texture == null) {
+      if ((params.dw ?? 0) > 0 && (params.dh ?? 0) > 0) ready.complete();
+      return;
     }
+    final size = windowsVideoSize(params);
+    final rect = texture.value;
+    if (size == null || rect == null || rect.width <= 1 || rect.height <= 1) {
+      return;
+    }
+    if (rect.width == size.x && rect.height == size.y) {
+      ready.complete();
+      return;
+    }
+    // ANGLE 初始化失败也会自动回退软渲染，尺寸取整顺序与 FitSoftwareFrame 一致。
+    var w = size.x, h = size.y;
+    if (w > 1920) {
+      h = h * 1920 ~/ w;
+      w = 1920;
+    }
+    if (h > 1080) {
+      w = w * 1080 ~/ h;
+      h = 1080;
+    }
+    if (rect.width == w && rect.height == h) ready.complete();
   }
 
-  void checkSize(VideoParams params) {
-    final valid = texture != null
-        ? windowsVideoSize(params) != null
-        : (params.dw ?? 0) > 0 && (params.dh ?? 0) > 0;
-    if (!sized.isCompleted && valid) {
-      sized.complete();
-    }
-  }
-
-  checkSize(current());
-  final subscription = sized.isCompleted ? null : changes.listen(checkSize);
-  texture?.addListener(checkTexture);
-  checkTexture();
+  checkOutput();
+  final subscription = ready.isCompleted
+      ? null
+      : changes.listen((value) {
+          params = value;
+          checkOutput();
+        });
+  texture?.addListener(checkOutput);
   try {
     await Future.wait([
       firstFrame,
-      sized.future,
-      if (texture != null) surface.future,
+      ready.future,
     ], eagerError: true).timeout(timeout);
   } finally {
-    texture?.removeListener(checkTexture);
+    texture?.removeListener(checkOutput);
     await subscription?.cancel();
   }
 }

@@ -36,6 +36,20 @@ jobs:
         run: flutter analyze
       - name: Test
         run: flutter test --no-pub --reporter expanded --concurrency 1 --file-reporter json:reports/flutter-test-results.json
+      - name: Publish concise test summary
+        if: always() && hashFiles('reports/flutter-test-results.json') != ''
+        shell: pwsh
+        run: |
+          $events = Get-Content reports/flutter-test-results.json | ForEach-Object { $_ | ConvertFrom-Json }
+          $tests = @($events | Where-Object { $_.type -eq 'testDone' -and (!$_.hidden -or $_.result -ne 'success') })
+          $failed = @($tests | Where-Object { $_.result -ne 'success' })
+          $skipped = @($tests | Where-Object { $_.skipped })
+          $passed = @($tests | Where-Object { $_.result -eq 'success' -and !$_.skipped })
+          "Flutter test results: $($passed.Count) passed, $($failed.Count) failed, $($skipped.Count) skipped" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          foreach ($failure in $failed) {
+            $start = $events | Where-Object { $_.type -eq 'testStart' -and $_.test.id -eq $failure.testID } | Select-Object -First 1
+            "- **$($start.test.name)** — $($start.test.url)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          }
       - name: Upload Flutter test report
         if: always() && hashFiles('reports/flutter-test-results.json') != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

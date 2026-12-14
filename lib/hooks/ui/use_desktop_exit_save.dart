@@ -28,7 +28,12 @@ void useDesktopExitSave() {
 
     final listener = _WindowCloseListener(() async {
       try {
-        await activeHandoffPlayer?.saveProgress();
+        final failures = <String>[];
+        try {
+          await activeHandoffPlayer?.saveProgress();
+        } catch (e) {
+          failures.add('播放进度: $e');
+        }
         // 防抖保存可能还没触发: 关窗前把最后的位置 / 最大化状态补上
         await saveCurrentWindowState();
         // dispose() 会启动异步 save，但关窗前必须确认四个 JSON store 的队列已排空。
@@ -40,7 +45,6 @@ void useDesktopExitSave() {
           usePlayQueueStore(),
           useStorageStore(),
         ];
-        final failures = <String>[];
         for (final store in stores) {
           try {
             await store.flush();

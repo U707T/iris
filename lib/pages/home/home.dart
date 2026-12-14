@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:iris/hooks/ui/use_desktop_exit_save.dart';
-import 'package:iris/hooks/ui/use_full_screen.dart';
 import 'package:iris/hooks/ui/use_orientation.dart';
 import 'package:iris/hooks/ui/use_remember_window.dart';
 import 'package:iris/hooks/ui/use_resize_window.dart';
@@ -13,7 +12,6 @@ class Home extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    useFullScreen();
     useOrientation();
     useResizeWindow();
     useRememberWindow();

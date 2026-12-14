@@ -11,11 +11,23 @@ import 'package:iris/hooks/player/use_player_streams.dart';
 import 'package:iris/models/file.dart';
 import 'package:iris/models/player.dart';
 import 'package:iris/models/store/app_state.dart';
+import 'package:iris/models/store/player_ui_state.dart';
 import 'package:iris/store/use_app_store.dart';
 import 'package:iris/store/use_history_store.dart';
 import 'package:iris/store/use_player_ui_store.dart';
 import 'package:iris/utils/logger.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/windows_video_size.dart';
+
+Size playbackDisplaySize(VideoParams? params, RotateMode rotation) {
+  if (params == null) return Size.zero;
+  final size = windowsVideoSize(params);
+  if (size == null) return Size.zero;
+  final display = Size(size.x.toDouble(), size.y.toDouble());
+  return rotation == RotateMode.rotate90 || rotation == RotateMode.rotate270
+      ? display.flipped
+      : display;
+}
 
 /// 普通模式的 Media Kit 播放器。
 ///
@@ -116,21 +128,19 @@ MediaKitPlayer useMediaKitPlayer(BuildContext context) {
     return;
   }, [repeat]);
 
+  final rotation = usePlayerUiStore().select(
+    context,
+    (state) => state.rotateMode,
+  );
+  final display = playbackDisplaySize(streams.videoParams, rotation);
   useEffect(() {
-    if (file?.type != ContentType.video) {
-      usePlayerUiStore().updateAspectRatio(0);
-      return;
-    }
-
-    final width = streams.videoParams?.w ?? 0;
-    final height = streams.videoParams?.h ?? 0;
-    if (width == 0 || height == 0) {
-      usePlayerUiStore().updateAspectRatio(0);
-    } else {
-      usePlayerUiStore().updateAspectRatio(width / height);
-    }
-    return;
-  }, [file?.type, streams.videoParams?.w, streams.videoParams?.h]);
+    usePlayerUiStore().updateAspectRatio(
+      file?.type == ContentType.video && !display.isEmpty
+          ? display.aspectRatio
+          : 0,
+    );
+    return null;
+  }, [file?.type, display]);
 
   Future<void> play() async {
     if ((streams.duration == Duration.zero || engine.error != null) &&
@@ -193,8 +203,8 @@ MediaKitPlayer useMediaKitPlayer(BuildContext context) {
       buffer: streams.duration == Duration.zero
           ? Duration.zero
           : streams.buffer,
-      width: streams.videoParams?.w?.toDouble() ?? 0,
-      height: streams.videoParams?.h?.toDouble() ?? 0,
+      width: display.width,
+      height: display.height,
       error: engine.error?.toString(),
       errorDetail: engine.errorDetail,
       errorIsRuntime: engine.errorIsRuntime,
@@ -227,8 +237,7 @@ MediaKitPlayer useMediaKitPlayer(BuildContext context) {
       streams.position,
       streams.duration,
       streams.buffer,
-      streams.videoParams?.w,
-      streams.videoParams?.h,
+      display,
       engine.error,
       saveProgress,
       play,

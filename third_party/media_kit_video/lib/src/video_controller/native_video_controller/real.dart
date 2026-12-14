@@ -167,32 +167,36 @@ class NativeVideoController extends PlatformVideoController {
 
     // Wait until first texture ID is received.
     // We are not waiting on the native-side itself because it will block the UI thread.
-    final completer = Completer<void>();
+    final completer = Completer<int>();
     void listener() {
       final value = controller.id.value;
-      if (value != null) {
-        debugPrint('NativeVideoController: Texture ID: $value');
-        completer.complete();
+      if (!completer.isCompleted && value != null) {
+        completer.complete(value);
       }
     }
 
     controller.id.addListener(listener);
-
-    await _channel.invokeMethod(
-      'VideoOutputManager.Create',
-      {
-        'handle': handle.toString(),
-        'configuration': {
-          'width': configuration.width.toString(),
-          'height': configuration.height.toString(),
-          'enableHardwareAcceleration':
-              configuration.enableHardwareAcceleration,
+    try {
+      await _channel.invokeMethod(
+        'VideoOutputManager.Create',
+        {
+          'handle': handle.toString(),
+          'configuration': {
+            'width': configuration.width.toString(),
+            'height': configuration.height.toString(),
+            'enableHardwareAcceleration':
+                configuration.enableHardwareAcceleration,
+          },
         },
-      },
-    );
-
-    await completer.future;
-    controller.id.removeListener(listener);
+      );
+      final id = await completer.future;
+      if (Platform.isWindows && id == -1) {
+        throw StateError('Windows video output initialization failed');
+      }
+      debugPrint('NativeVideoController: Texture ID: $id');
+    } finally {
+      controller.id.removeListener(listener);
+    }
 
     // Return the [VideoController].
     return controller;
@@ -280,7 +284,9 @@ class NativeVideoController extends PlatformVideoController {
                     _controllers[handle]?.rect.value = rect;
                     _controllers[handle]?.id.value = id;
                     // Notify about the first frame being rendered.
-                    if (rect.width > 0 && rect.height > 0) {
+                    // Windows registers a 1x1 placeholder before media opens.
+                    final minimum = Platform.isWindows ? 1 : 0;
+                    if (rect.width > minimum && rect.height > minimum) {
                       final completer = _controllers[handle]
                           ?.waitUntilFirstFrameRenderedCompleter;
                       if (!(completer?.isCompleted ?? true)) {
