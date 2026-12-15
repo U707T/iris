@@ -42,6 +42,7 @@ Future<void> _pump(
   WidgetTester tester, {
   bool allowVertical = true,
   int step = 5,
+  bool zoom = false,
 }) async {
   await tester.binding.setSurfaceSize(const Size(600, 800));
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -70,6 +71,9 @@ Future<void> _pump(
                   onDoubleTapMiddle: () => middleTaps++,
                   onLongPressStart: () {},
                   onLongPressEnd: () {},
+                  readZoom: zoom ? () => 1.0 : null,
+                  onZoom: zoom ? (_) {} : null,
+                  onZoomIndicator: zoom ? (_) {} : null,
                   child: const ColoredBox(color: Colors.black),
                 ),
               ),
@@ -251,5 +255,22 @@ void main() {
     expect(playCalls, 1);
     expect(seekHub.preview.value, isNull);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('双指缩放不会让第一指再启动横滑 seek', (tester) async {
+    await _pump(tester, allowVertical: true, zoom: true);
+    final first = await tester.startGesture(const Offset(300, 400), pointer: 1);
+    final second = await tester.startGesture(
+      const Offset(400, 400),
+      pointer: 2,
+    );
+    await first.moveBy(const Offset(40, 0));
+    await tester.pump();
+    expect(pauseCalls, 0, reason: '双指期间第一指的移动只能用于缩放');
+    expect(seeks, isEmpty);
+    expect(seekHub.preview.value, isNull);
+    await second.up();
+    await first.up();
+    await tester.pumpAndSettle();
   });
 }

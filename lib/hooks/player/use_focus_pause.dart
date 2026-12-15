@@ -15,8 +15,8 @@ import 'package:window_manager/window_manager.dart';
 ///
 /// 失焦时暂停正在播放的内容；重新聚焦时只恢复这次自动暂停的播放。
 /// 用户自己暂停的内容、画中画里的小窗、以及已被其它入口重新开始的播放
-/// 都会保持原状。实现只挂 window_manager 的失焦 / 聚焦事件，不改变
-/// 播放器本身的行为。
+/// 都会保持原状。实现挂 window_manager 的失焦 / 聚焦事件，并把「自动暂停」
+/// 写进 [WindowFocusState]，让播放器装载后的自动补播不会在失焦期间复活。
 void useFocusPause({Object? mediaKey}) {
   final context = useContext();
 
@@ -46,10 +46,23 @@ void useFocusPause({Object? mediaKey}) {
   /// 窗口当前是否聚焦。由 window_manager 的窗口事件维护，不随 build 丢失。
   final windowFocused = useRef(true);
 
+  void pauseForFocusLoss(MediaPlayer player, String reason) {
+    autoPaused.value = true;
+    pauseObserved.value = false;
+    WindowFocusState.setPausedByFocusLoss(true);
+    unawaited(
+      player.pause().catchError((Object e) {
+        logger('Pause playback after window focus loss failed: $e');
+      }),
+    );
+    logger(reason);
+  }
+
   // 换片 / 换播放器后，上一条内容的失焦暂停状态作废。
   useEffect(() {
     autoPaused.value = false;
     pauseObserved.value = false;
+    WindowFocusState.setPausedByFocusLoss(false);
     return null;
   }, [mediaKey]);
 
@@ -66,6 +79,7 @@ void useFocusPause({Object? mediaKey}) {
         // 失焦期间被别的入口重新开始了播放：不再欠用户一次聚焦续播。
         autoPaused.value = false;
         pauseObserved.value = false;
+        WindowFocusState.setPausedByFocusLoss(false);
       }
       return null;
     }
@@ -77,14 +91,10 @@ void useFocusPause({Object? mediaKey}) {
           isInPictureInPicture: isPictureInPicture,
         ) &&
         !windowFocused.value) {
-      autoPaused.value = true;
-      pauseObserved.value = false;
-      unawaited(
-        player.pause().catchError((Object e) {
-          logger('Pause playback after window focus loss failed: $e');
-        }),
+      pauseForFocusLoss(
+        player,
+        'Paused playback that started while the window was unfocused',
       );
-      logger('Paused playback that started while the window was unfocused');
     }
     return null;
   }, [isPlaying, enabled, isPictureInPicture]);
@@ -95,6 +105,7 @@ void useFocusPause({Object? mediaKey}) {
     final listener = _FocusPauseListener(
       onBlur: () {
         windowFocused.value = false;
+        WindowFocusState.setFocused(false);
         final player = context.read<MediaPlayer>();
         if (!shouldPauseOnWindowBlur(
           isDesktop: isDesktop,
@@ -106,22 +117,20 @@ void useFocusPause({Object? mediaKey}) {
         }
         if (autoPaused.value) return;
 
-        autoPaused.value = true;
-        pauseObserved.value = false;
-        unawaited(
-          player.pause().catchError((Object e) {
-            logger('Pause playback after window focus loss failed: $e');
-          }),
+        pauseForFocusLoss(
+          player,
+          'Paused playback after the window lost focus',
         );
-        logger('Paused playback after the window lost focus');
       },
       onFocus: () {
         windowFocused.value = true;
+        WindowFocusState.setFocused(true);
         final bool pausedByFocusLoss = autoPaused.value;
         if (!pausedByFocusLoss) return;
 
         autoPaused.value = false;
         pauseObserved.value = false;
+        WindowFocusState.setPausedByFocusLoss(false);
         if (!shouldResumeOnWindowFocus(
           isDesktop: isDesktop,
           pausedByFocusLoss: pausedByFocusLoss,
@@ -140,7 +149,10 @@ void useFocusPause({Object? mediaKey}) {
     );
 
     windowManager.addListener(listener);
-    return () => windowManager.removeListener(listener);
+    return () {
+      windowManager.removeListener(listener);
+      WindowFocusState.setPausedByFocusLoss(false);
+    };
   }, [enabled, isPictureInPicture, mediaKey]);
 }
 

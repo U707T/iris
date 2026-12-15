@@ -82,9 +82,7 @@ class StorageStore extends PersistentStore<StorageState> {
         storages: storages,
         favorites: stillExists
             ? state.favorites
-            : state.favorites
-                  .where((f) => f.storageId != storage.id)
-                  .toList(),
+            : state.favorites.where((f) => f.storageId != storage.id).toList(),
         currentStorage: removedCurrentStorage ? null : current,
         currentPath: removedCurrentStorage ? const [] : state.currentPath,
       ),
@@ -94,6 +92,12 @@ class StorageStore extends PersistentStore<StorageState> {
 
   Future<void> addFavorite(Favorite favorite) async {
     if (!isLoaded) await ready;
+    final exists = state.favorites.any(
+      (item) =>
+          item.storageId == favorite.storageId &&
+          const ListEquality<String>().equals(item.path, favorite.path),
+    );
+    if (exists) return;
     set(state.copyWith(favorites: [...state.favorites, favorite]));
     await save(state);
   }

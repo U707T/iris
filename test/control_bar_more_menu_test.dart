@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_zustand/flutter_zustand.dart';
 import 'package:iris/l10n/app_localizations.dart';
 import 'package:iris/models/file.dart';
 import 'package:iris/models/player.dart';
@@ -10,28 +9,32 @@ import 'package:iris/store/use_play_queue_store.dart';
 import 'package:iris/utils/platform.dart';
 import 'package:iris/widgets/panel.dart';
 import 'package:provider/provider.dart';
+// StoreScope 卸载时会 dispose 全局 StoreLocator，同一个文件里后续用例会
+// 拿到已经关闭的 store —— 直接提供不会被卸载的 locator（与 controls_overlay_test 同口径）。
+// ignore: depend_on_referenced_packages
+import 'package:zustand/zustand.dart';
 
 void _noop() {}
 
 MediaPlayer _dummyPlayer() => MediaPlayer(
-      isInitializing: false,
-      isPlaying: false,
-      position: Duration.zero,
-      duration: Duration.zero,
-      buffer: Duration.zero,
-      width: 0,
-      height: 0,
-      saveProgress: () async {},
-      play: () async {},
-      pause: () async {},
-      backward: (_) async {},
-      forward: (_) async {},
-      stepBackward: () async {},
-      stepForward: () async {},
-      seek: (_) async {},
-      screenshot: () async => null,
-      getStats: () => const {},
-    );
+  isInitializing: false,
+  isPlaying: false,
+  position: Duration.zero,
+  duration: Duration.zero,
+  buffer: Duration.zero,
+  width: 0,
+  height: 0,
+  saveProgress: () async {},
+  play: () async {},
+  pause: () async {},
+  backward: (_) async {},
+  forward: (_) async {},
+  stepBackward: () async {},
+  stepForward: () async {},
+  seek: (_) async {},
+  screenshot: () async => null,
+  getStats: () => const {},
+);
 
 Future<void> _pumpControlBar(WidgetTester tester, Size size) async {
   await tester.binding.setSurfaceSize(size);
@@ -41,11 +44,7 @@ Future<void> _pumpControlBar(WidgetTester tester, Size size) async {
     PlayQueueState(
       playQueue: [
         PlayQueueItem(
-          file: FileItem(
-            name: 'a.mp4',
-            uri: 'a.mp4',
-            type: ContentType.video,
-          ),
+          file: FileItem(name: 'a.mp4', uri: 'a.mp4', type: ContentType.video),
           index: 0,
         ),
       ],
@@ -54,7 +53,8 @@ Future<void> _pumpControlBar(WidgetTester tester, Size size) async {
   );
 
   await tester.pumpWidget(
-    StoreScope(
+    Provider<StoreLocator>.value(
+      value: StoreLocator(),
       child: Provider<MediaPlayer>.value(
         value: _dummyPlayer(),
         child: MaterialApp(
@@ -94,7 +94,8 @@ void _expectInOrder(WidgetTester tester, List<String> labels) {
   expect(
     ys,
     orderedEquals([...ys]..sort()),
-    reason: '菜单顺序: ${[for (var i = 0; i < labels.length; i++) '${labels[i]}@${ys[i]}']}',
+    reason:
+        '菜单顺序: ${[for (var i = 0; i < labels.length; i++) '${labels[i]}@${ys[i]}']}',
   );
 }
 
@@ -180,17 +181,16 @@ void main() {
     // 二级：播放与队列
     await tester.tap(find.text('播放与队列'));
     await tester.pumpAndSettle();
-    _expectInOrder(tester, const [
-      '播放速度',
-      '音轨',
-      '短视频模式',
-      '刷新播放列表',
-      '播放统计',
-    ]);
+    _expectInOrder(tester, const ['播放速度', '音轨', '短视频模式', '刷新播放列表', '播放统计']);
 
     // 二级：应用
     await tester.tap(find.text('应用'));
     await tester.pumpAndSettle();
     _expectInOrder(tester, const ['快捷键', '历史', '设置', '退出']);
+
+    // 关掉菜单再结束：菜单的 onClose 会写回 PlayerUiStore，StoreScope
+    // 在测试结束时销毁 store，不能把仍打开的菜单留给下一次销毁。
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
   });
 }

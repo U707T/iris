@@ -1,5 +1,6 @@
 import 'package:iris/store/use_app_store.dart';
 import 'package:iris/store/use_play_queue_store.dart';
+import 'package:iris/models/file.dart';
 
 /// 切换随机播放 (控制栏按钮 / Ctrl + X 共用)。
 ///
@@ -18,4 +19,19 @@ Future<void> toggleShuffle({bool? value}) async {
     await playQueueStore.sort();
   }
   await appStore.updateShuffle(next);
+}
+
+/// 用一组新条目替换整个播放队列，并按既有口径在替换时关闭随机播放。
+///
+/// 所有「整份替换队列」的入口（文件选择器、拖放、打开链接、历史、外部
+/// Intent、命令行）都走这里，避免有些入口停用随机、有些入口还留着随机
+/// 图标，导致下次启动 `useShuffleOnLaunch` 又把它悄悄重洗。
+Future<void> replacePlayQueue({
+  required List<PlayQueueItem> playQueue,
+  required int index,
+  bool autoPlay = true,
+}) async {
+  await useAppStore().updateAutoPlay(autoPlay);
+  await useAppStore().updateShuffle(false);
+  await usePlayQueueStore().update(playQueue: playQueue, index: index);
 }

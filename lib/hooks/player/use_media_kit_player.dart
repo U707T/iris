@@ -15,7 +15,10 @@ import 'package:iris/models/store/player_ui_state.dart';
 import 'package:iris/store/use_app_store.dart';
 import 'package:iris/store/use_history_store.dart';
 import 'package:iris/store/use_player_ui_store.dart';
+import 'package:iris/utils/focus_pause.dart';
 import 'package:iris/utils/logger.dart';
+import 'package:iris/utils/platform.dart';
+import 'package:iris/utils/replay_gain.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/windows_video_size.dart';
 
@@ -60,6 +63,14 @@ MediaKitPlayer useMediaKitPlayer(BuildContext context) {
     context,
     (state) => state.alwaysPlayFromBeginning,
   );
+  final bool pauseOnFocusLoss = useAppStore().select(
+    context,
+    (state) => state.pauseOnFocusLoss,
+  );
+  final bool replayGain = useAppStore().select(
+    context,
+    (state) => state.replayGain,
+  );
 
   final history = useHistoryStore().select(context, (state) => state.history);
 
@@ -100,6 +111,16 @@ MediaKitPlayer useMediaKitPlayer(BuildContext context) {
     return;
   }, [volume, isMuted]);
 
+  // 音量均衡开关在播放中也应立即生效，而不是等下一首重新打开。
+  useEffect(() {
+    unawaited(
+      applyReplayGain(player, enabled: replayGain).catchError((Object e) {
+        logger('ReplayGain live update failed: $e');
+      }),
+    );
+    return;
+  }, [replayGain]);
+
   // AppState 比队列晚加载完时, init 可能已经在 autoPlay=false 的状态下把
   // 文件打开了 (表现为"双击文件打开了, 却停在开头不播")。autoPlay 翻转成
   // true (或装载刚结束时) 补一次, 但只在"停在开头"时接管 ——
@@ -107,6 +128,14 @@ MediaKitPlayer useMediaKitPlayer(BuildContext context) {
   useEffect(() {
     if (!autoPlay) return null;
     if (file == null || engine.isInitializing || engine.error != null) {
+      return null;
+    }
+    // 窗口失焦时的自动补播会把失焦暂停刚停下的视频又放起来；让失焦策略
+    // 自己处理焦点恢复，这里不抢。
+    if (shouldSkipAutoPlayForFocusLoss(
+      isDesktop: isDesktop,
+      pauseOnFocusLoss: pauseOnFocusLoss,
+    )) {
       return null;
     }
     if (player.state.playing) return null;
@@ -143,12 +172,22 @@ MediaKitPlayer useMediaKitPlayer(BuildContext context) {
   }, [file?.type, display]);
 
   Future<void> play() async {
-    if ((streams.duration == Duration.zero || engine.error != null) &&
+    final bool runtimeError =
+        engine.errorIsRuntime && streams.duration != Duration.zero;
+    if ((streams.duration == Duration.zero ||
+            (engine.error != null && !engine.errorIsRuntime)) &&
         file != null &&
         !engine.isInitializing) {
       await useAppStore().updateAutoPlay(true);
       await engine.init(file);
       return;
+    }
+    // 运行期中断（播放中后端报错）和短视频侧一致：保留已装载的媒体与
+    // 当前位置，只清错误并续播，不重新 open；重新 open 会把位置退回上次
+    // 落盘点（甚至从 0 开始），并重建纹理。
+    if (runtimeError) {
+      await useAppStore().updateAutoPlay(true);
+      engine.clearRuntimeError();
     }
     await player.play();
   }

@@ -40,6 +40,7 @@ abstract class PlayerUiState with _$PlayerUiState {
     @Default(false) bool isShowStats,
     @Default(false) bool isShortVideoMode,
     @Default(false) bool isPictureInPicture,
+    @Default(false) bool isMoreMenuOpen,
   }) = _PlayerUiState;
 
   factory PlayerUiState.fromJson(Map<String, dynamic> json) =>

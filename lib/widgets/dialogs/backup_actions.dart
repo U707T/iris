@@ -222,9 +222,12 @@ Future<void> _importQueue(
   );
   if (mode == null) return;
 
+  // 对话框打开期间自动连播 / 外部 Intent 仍可能改写队列：以确认时的最新
+  // 状态做合并，不用弹窗前的旧快照覆盖播放进度或新文件。
+  final latest = store.state;
   final next = mode == _ImportMode.replace
       ? imported
-      : mergePlayQueueImport(current: current, imported: imported);
+      : mergePlayQueueImport(current: latest, imported: imported);
   await applyQueueImport(next, replace: mode == _ImportMode.replace);
   if (!context.mounted) return;
   _notify(

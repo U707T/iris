@@ -1,8 +1,44 @@
 import 'package:flutter/services.dart';
 import 'package:iris/models/player.dart';
+import 'package:iris/store/persistent_store.dart';
+import 'package:iris/store/use_app_store.dart';
+import 'package:iris/store/use_history_store.dart';
+import 'package:iris/store/use_play_queue_store.dart';
+import 'package:iris/store/use_storage_store.dart';
 import 'package:iris/utils/logger.dart';
 import 'package:iris/utils/platform.dart';
+import 'package:iris/utils/window_state.dart';
 import 'package:window_manager/window_manager.dart';
+
+/// Flush the settings, queue, history and storage stores (and window state)
+/// before a hard process exit, returning any flush failures for diagnostics.
+Future<List<String>> flushDesktopStateForExit() async {
+  final failures = <String>[];
+  try {
+    await saveCurrentWindowState();
+  } catch (e) {
+    failures.add('窗口状态: $e');
+  }
+  final List<PersistentStore<dynamic>> stores = [
+    useAppStore(),
+    useHistoryStore(),
+    usePlayQueueStore(),
+    useStorageStore(),
+  ];
+  for (final store in stores) {
+    try {
+      await store.flush();
+    } catch (e) {
+      failures.add('${store.runtimeType}: $e');
+    }
+  }
+  try {
+    await flushDiagnosticLog();
+  } catch (e) {
+    failures.add('诊断日志: $e');
+  }
+  return failures;
+}
 
 /// 统一退出入口。
 ///

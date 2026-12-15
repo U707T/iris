@@ -2,7 +2,7 @@
 ; SEE THE DOCUMENTATION FOR DETAILS ON CREATING INNO SETUP SCRIPT FILES!
 
 #define MyAppName "IRIS"
-#define MyAppVersion "3.1.0"
+#define MyAppVersion "3.1.1"
 #define MyAppPublisher "nini22P"
 #define MyAppURL "https://github.com/nini22P/iris"
 #define MyAppExeName "iris.exe"
@@ -209,7 +209,7 @@ var
   OutputFile: String;
 begin
   OutputFile := ExpandConstant('{tmp}\..\pid_output.txt');
-  Cmd := '-Command "Get-Process -Name ''' + ProcessName + ''' | ForEach-Object { if ($_.Path -and  (Test-Path (Join-Path (Split-Path $_.Path) ''libass.dll''))) { $_.Id } } > ''' + OutputFile + '''"';
+  Cmd := '-Command "$dir = [IO.Path]::GetFullPath(''' + ExpandConstant('{app}') + '''); Get-Process -Name ''' + ProcessName + ''' -ErrorAction SilentlyContinue | ForEach-Object { if ($_.Path -and [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($_.Path)) -ieq $dir) { $_.Id } } > ''' + OutputFile + '''"';
   if Exec('powershell.exe', Cmd, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
   begin
     Result := ReadFileContent(OutputFile);
@@ -248,7 +248,7 @@ begin
         PIDList.CommaText := PIDs;
         for i := 0 to PIDList.Count - 1 do
         begin
-          ShellExec('open', 'taskkill.exe', '/f /pid ' + PIDList[i], '', SW_HIDE, ewNoWait, ErrorCode);
+          ShellExec('open', 'taskkill.exe', '/f /pid ' + PIDList[i], '', SW_HIDE, ewWaitUntilTerminated, ErrorCode);
         end;
       finally
         PIDList.Free;

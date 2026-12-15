@@ -180,7 +180,9 @@ ${_davEntry('/dav/')}${_davEntry('/dav/waiting/')}${_davEntry('/dav/other/')}
 
     await childRequested.future.timeout(_wait);
     scan.cancel();
-    expect(await result.timeout(_wait), isEmpty);
+    final searched = await result.timeout(_wait);
+    expect(searched.files, isEmpty);
+    expect(searched.cancelled, isTrue);
     expect(requests, hasLength(2));
   });
 }

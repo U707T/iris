@@ -28,4 +28,15 @@ void main() {
       const Rect.fromLTWH(10, 20, 800, 600),
     );
   });
+
+  test('窗口只有底部露在屏内时视为不可见（无标题栏可拖）', () {
+    const frame = Rect.fromLTWH(0, 0, 1920, 1040);
+    const fullWindow = Rect.fromLTWH(100, 50, 1200, 800);
+    const bottomOnly = Rect.fromLTWH(100, 1000, 1200, 200);
+    expect(isWindowVisibleInFrame(fullWindow, frame), isTrue);
+    expect(
+      isWindowVisibleInFrame(bottomOnly, frame),
+      isFalse,
+    );
+  });
 }

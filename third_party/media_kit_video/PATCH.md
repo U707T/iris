@@ -77,7 +77,16 @@ is not a GPU presentation acknowledgment, especially for same-size clips.
 
 ## Removing the fork
 
-Delete this directory, drop the `dependency_overrides` entry in the root `pubspec.yaml`,
-regenerate `pubspec.lock`, and remove `third_party/**` from `analysis_options.yaml`. Do that
-once a `media_kit_video` release includes a fix for #1484 (check its changelog for
-`out_of_range` / texture callback changes).
+Do that once a `media_kit_video` release includes a fix for #1484 (check its changelog for
+`out_of_range` / texture callback changes). Before deleting this directory:
+
+1. Move the Dart-side Windows size / first-frame helpers imported directly from this fork
+   (`package:media_kit_video/windows_video_size.dart`, first-frame threshold behavior in
+   `video_controller.dart` / `video_texture.dart`) back into `lib/` or confirm the upstream
+   release exposes equivalent APIs; update `lib/hooks/player/use_media_kit_player.dart`,
+   `lib/utils/wait_for_first_frame.dart`, and `test/wait_for_first_frame_test.dart`.
+2. Delete this directory, drop the `dependency_overrides` entry in the root `pubspec.yaml`,
+   regenerate `pubspec.lock`, and remove `third_party/**` from `analysis_options.yaml`.
+3. Re-run `flutter test` and the Windows native checks listed in `docs/TESTING.md`; the
+   fork also carries the first-frame 1×1 placeholder and resize-registration fixes that
+   must be re-verified against the new upstream release.

@@ -11,6 +11,8 @@ import 'package:iris/utils/get_latest_release.dart';
 import 'package:iris/utils/get_localizations.dart';
 import 'package:iris/utils/url.dart';
 import 'package:iris/pages/player/player_handoff.dart';
+import 'package:iris/utils/exit_app.dart';
+import 'package:iris/utils/logger.dart';
 
 bool isPortable() {
   String resolvedExecutablePath = Platform.resolvedExecutable;
@@ -59,7 +61,7 @@ class ReleaseDialog extends HookWidget {
         final script = await File(p.join(directory, 'iris-updater.ps1'))
             .copy(p.join(staging.path, 'iris-updater.ps1'));
         final ready = File(p.join(staging.path, 'ready'));
-        await Process.start(
+        final process = await Process.start(
           p.join(
             Platform.environment['SystemRoot'] ?? r'C:\Windows',
             'System32',
@@ -86,14 +88,23 @@ class ReleaseDialog extends HookWidget {
           mode: ProcessStartMode.detached,
         );
         var started = false;
-        for (var attempt = 0; attempt < 40; attempt++) {
+        for (var attempt = 0; attempt < 120; attempt++) {
           if (await ready.exists()) {
             started = true;
             break;
           }
           await Future<void>.delayed(const Duration(milliseconds: 100));
         }
-        if (!started) throw StateError('Updater did not start');
+        if (!started) {
+          // A slow PowerShell cold start must not leave an orphaned updater
+          // running alongside a retry from the restored dialog.
+          process.kill();
+          throw StateError('Updater did not start');
+        }
+        final failures = await flushDesktopStateForExit();
+        if (failures.isNotEmpty) {
+          logger('State flush before updater exit reported: $failures');
+        }
         exit(0);
       } catch (_) {
         if (!context.mounted) return;

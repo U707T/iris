@@ -152,17 +152,22 @@ void main() {
   ) async {
     await tester.pumpWidget(const SizedBox.shrink());
     final gate = Completer<void>();
-    final slot = _slot()..errorSubscription = _PendingCancellation(gate);
+    final slot = _slot();
     final pool = ShortVideoPool(
       buildMedia: (file) => Media(file.uri),
       initialSlots: [slot],
-      writeProgress: (_) async {},
       loadSlot: (_, _) async {},
+      writeProgress: (_) async {},
     );
-    pool.reconcile(0, [_item('/new.mp4')]);
+    pool.reconcile(0, [_item('/old.mp4')]);
     pool.applyPending();
     await tester.pump();
     expect((slot.player as _Player).plays, 1);
+    slot.errorSubscription = _PendingCancellation(gate);
+    pool.reconcile(0, [_item('/new.mp4')]);
+    pool.applyPending();
+    await tester.pump();
+    expect((slot.player as _Player).plays, 2);
     expect(gate.isCompleted, isFalse);
     gate.complete();
     pool.dispose();
@@ -304,6 +309,77 @@ void main() {
       pool.dispose();
     },
   );
+
+  testWidgets('shuffle reorder keeps the active slot instead of reopening', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    final slot = _slot();
+    final pool = ShortVideoPool(
+      buildMedia: (file) => Media(file.uri),
+      initialSlots: [slot],
+      writeProgress: (_) async {},
+      loadSlot: (_, _) async {},
+    );
+    final items = [
+      for (var i = 0; i < 3; i++)
+        PlayQueueItem(
+          index: i,
+          file: FileItem(
+            name: '/v$i.mp4',
+            uri: '/v$i.mp4',
+            type: ContentType.video,
+          ),
+        ),
+    ];
+    pool.reconcile(1, items);
+    pool.applyPending();
+    await tester.pump();
+    expect(slot.player.state.playing, isTrue);
+    final playsBefore = (slot.player as _Player).plays;
+    final tokenBefore = slot.token;
+    final shuffled = [items[1], items[2], items[0]];
+    pool.reconcile(0, shuffled);
+    expect(slot.feedIndex, 0);
+    expect(slot.token, tokenBefore);
+    expect(slot.initializing, isFalse);
+    expect((slot.player as _Player).plays, playsBefore);
+    await tester.pump();
+    pool.dispose();
+    await tester.pump();
+  });
+
+  test('a failed progress write does not drop the rest of the batch', () async {
+    var writes = 0;
+    final first = _slot()
+      ..loadedFile = _item('/a.mp4').file
+      ..played = true;
+    final second = _slot()
+      ..loadedFile = PlayQueueItem(
+        index: 1,
+        file: FileItem(name: '/b.mp4', uri: '/b.mp4', type: ContentType.video),
+      ).file
+      ..played = true;
+    final pool = ShortVideoPool(
+      buildMedia: (file) => Media(file.uri),
+      initialSlots: [first, second],
+      writeProgress: (progress) async {
+        writes++;
+        if (progress.file.uri == '/a.mp4') {
+          throw StateError('disk full');
+        }
+      },
+    );
+    final firstSave = pool.saveSlotProgress(first);
+    final secondSave = pool.saveSlotProgress(second);
+    await expectLater(firstSave, throwsA(isA<StateError>()));
+    // 第二条的保存会在第一条失败之后继续写（不能因同批失败被丢弃）；
+    // 同一批的错误只从第一个保存调用返回，第二个调用只等同一批完成。
+    await secondSave;
+    expect(writes, 2);
+    pool.dispose();
+  });
+
   testWidgets('clearing the queue silences the old active slot immediately', (
     tester,
   ) async {

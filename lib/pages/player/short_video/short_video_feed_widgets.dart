@@ -12,9 +12,14 @@ import 'package:provider/provider.dart';
 
 /// 播放 / 暂停。
 /// 播放器可能正在销毁 (例如刚好退出模式), 失败时忽略。
-void toggleShortVideoPlay(BuildContext context) {
+///
+/// [paused] 是点击发生那一刻的意图（true = 当时在播放，所以这次点的是
+/// 「暂停」）。延迟确认的单击到 300ms 后才执行，期间播放状态可能已被空格 /
+/// 按钮改变；按点击时的意图执行，避免把用户的最后一次操作反向覆盖。
+void toggleShortVideoPlay(BuildContext context, {bool? paused}) {
   final player = context.read<MediaPlayer>();
-  if (player.isPlaying) {
+  final bool shouldPause = paused ?? player.isPlaying;
+  if (shouldPause) {
     player.pause().catchError((_) {});
   } else {
     player.play().catchError((_) {});

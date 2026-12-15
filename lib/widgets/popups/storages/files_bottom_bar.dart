@@ -33,13 +33,19 @@ class FilesBreadcrumb extends StatelessWidget {
       return Text(storage.name);
     }
 
-    final labels = [
-      storage.basePath.length > 1 ? currentPath.first : storage.name,
-      ...currentPath.sublist(1),
-    ];
+    // 手动添加的本地文件夹 basePath 可能是多段（如 ['D:', 'Anime']）。
+    // 面包屑从存储根开始展示：第一段是存储名，只允许在当前存储范围内导航，
+    // 不允许点到 basePath 以上（那会进入整块磁盘或磁盘的上级）。
+    final basePath = storage.basePath;
+    final int baseLength =
+        currentPath.length >= basePath.length &&
+            _sameSegments(currentPath, basePath, basePath.length)
+        ? basePath.length
+        : 1;
+    final labels = [storage.name, ...currentPath.sublist(baseLength)];
 
     return BreadCrumb.builder(
-      itemCount: currentPath.length,
+      itemCount: labels.length,
       overflow: Platform.isAndroid || Platform.isIOS
           ? ScrollableOverflow(reverse: true)
           : const WrapOverflow(),
@@ -54,7 +60,7 @@ class FilesBreadcrumb extends StatelessWidget {
             ),
             onPressed: () {
               useStorageStore().updateCurrentPath(
-                currentPath.sublist(0, index + 1),
+                currentPath.sublist(0, baseLength + index),
               );
             },
             child: Text(labels[index]),
@@ -64,11 +70,21 @@ class FilesBreadcrumb extends StatelessWidget {
       divider: Icon(
         Icons.chevron_right_rounded,
         size: 16,
-        color: Theme.of(
-          context,
-        ).colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+        color: Theme.of(context).colorScheme.onSurfaceVariant
+            .withValues(alpha: 0.6),
       ),
     );
+  }
+
+  static bool _sameSegments(
+    List<String> path,
+    List<String> prefix,
+    int length,
+  ) {
+    for (var i = 0; i < length; i++) {
+      if (path[i] != prefix[i]) return false;
+    }
+    return true;
   }
 }
 
@@ -107,7 +123,8 @@ class FilesBottomBar extends HookWidget {
     final currentFavorite = useMemoized(
       () => favorites.firstWhereOrNull(
         (favorite) =>
-            favorite.storageId == storage.id && favorite.path == currentPath,
+            favorite.storageId == storage.id &&
+            const ListEquality<String>().equals(favorite.path, currentPath),
       ),
       [favorites, currentPath],
     );

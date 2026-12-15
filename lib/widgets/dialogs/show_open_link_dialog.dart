@@ -1,10 +1,11 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:iris/models/file.dart';
 import 'package:iris/utils/check_content_type.dart';
-import 'package:iris/store/use_app_store.dart';
-import 'package:iris/store/use_play_queue_store.dart';
 import 'package:iris/utils/get_localizations.dart';
+import 'package:iris/utils/toggle_shuffle.dart';
 
 Future<void> showOpenLinkDialog(BuildContext context) async =>
     await showDialog<void>(
@@ -23,33 +24,29 @@ class OpenLinkDialog extends HookWidget {
     void play() {
       if (url.value.isNotEmpty &&
           RegExp(r'^(http://|https://)').hasMatch(url.value)) {
-        useAppStore().updateAutoPlay(true);
-        usePlayQueueStore().update(
+        unawaited(replacePlayQueue(
           playQueue: [
             PlayQueueItem(
               // 链接的扩展名能看出类型时就按它来（音频流不再黑屏），
               // 看不出来时仍按视频处理
-              file: fileItemFromUri(
-                url.value,
-                fallback: ContentType.video,
-              ),
+              file: fileItemFromUri(url.value, fallback: ContentType.video),
               index: 0,
-            )
+            ),
           ],
           index: 0,
-        );
+        ));
         Navigator.pop(context, 'OK');
       }
     }
 
     return AlertDialog(
       // actionsPadding: const EdgeInsets.symmetric(horizontal: 16),
-      title: Text(t.open_link,
-          style: TextStyle(color: Theme.of(context).colorScheme.onSurface)),
+      title: Text(
+        t.open_link,
+        style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+      ),
       content: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: 600,
-        ),
+        constraints: BoxConstraints(maxWidth: 600),
         child: SingleChildScrollView(
           child: TextFormField(
             autofocus: true,
@@ -57,10 +54,9 @@ class OpenLinkDialog extends HookWidget {
             onChanged: (value) => url.value = value,
             keyboardType: TextInputType.url,
             style: TextStyle(
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurfaceVariant
-                    .withValues(alpha: 0.87)),
+              color: Theme.of(context).colorScheme.onSurfaceVariant
+                  .withValues(alpha: 0.87),
+            ),
             decoration: InputDecoration(
               hintText: 'https://example.com/xxx.mp4',
               hintStyle: TextStyle(color: Theme.of(context).disabledColor),
@@ -76,7 +72,8 @@ class OpenLinkDialog extends HookWidget {
       ),
       actions: <Widget>[
         TextButton(
-          onPressed: url.value.isNotEmpty &&
+          onPressed:
+              url.value.isNotEmpty &&
                   RegExp(r'^(http://|https://)').hasMatch(url.value)
               ? play
               : null,

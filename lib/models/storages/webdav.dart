@@ -18,6 +18,14 @@ List<String> webDAVPathSegments(List<String> path) => [
       if (segment.isNotEmpty) segment,
 ];
 
+/// 目录请求用的 WebDAV 路径：逐段编码后再拼 `/`，不让目录名里的 `#` / `?`
+/// 被 `Uri.parse` 当成 fragment / query 分隔符。
+String buildWebDAVPath(List<String> path) {
+  final segments = webDAVPathSegments(path);
+  if (segments.isEmpty) return '/';
+  return '/${segments.map(Uri.encodeComponent).join('/')}';
+}
+
 /// 生成 WebDAV 上某个文件的完整 URL。
 ///
 /// 文件名必须作为 pathSegments 传入, 不能走 `Uri.resolve(fileName)`:
@@ -59,7 +67,7 @@ Future<bool> testWebDAV(WebDAVStorage storage) async {
     client.setReceiveTimeout(4000);
 
     // await client.ping();
-    await client.readDir(basePath.join('/'));
+    await client.readDir(buildWebDAVPath(basePath));
     return true;
   } catch (e) {
     logger(e.toString());
@@ -96,7 +104,7 @@ Future<List<FileItem>> getWebDAVFiles(
 
   final unregister = scan?.onCancel(closeClient);
   try {
-    final files = await client.readDir(path.join('/'));
+    final files = await client.readDir(buildWebDAVPath(path));
     if (scan?.isCancelled == true) return [];
 
     final fileItems = <FileItem>[];

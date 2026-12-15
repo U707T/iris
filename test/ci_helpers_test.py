@@ -16,6 +16,7 @@ def load_script(name):
 
 
 signing = load_script('prepare_signing')
+release_metadata = load_script('release_metadata')
 
 
 class SigningPropertiesTest(unittest.TestCase):
@@ -46,6 +47,46 @@ class SigningPropertiesTest(unittest.TestCase):
                 self.assertIn('keyPassword=\\u5bc6\n', properties)
             finally:
                 os.chdir(previous)
+
+
+class ReleaseMetadataTest(unittest.TestCase):
+    def _release(self, **overrides):
+        release = {
+            'draft': False,
+            'assets': [
+                {'name': name, 'state': 'uploaded', 'size': 1}
+                for name in [
+                    'IRIS-windows.zip',
+                    'IRIS-windows-installer.exe',
+                    'IRIS-android-armeabi-v7a.apk',
+                    'IRIS-android-arm64-v8a.apk',
+                    'IRIS-android-x86_64.apk',
+                ]
+            ],
+        }
+        release.update(overrides)
+        return release
+
+    def test_complete_release_is_idempotent(self):
+        response = type('Response', (), {
+            '__enter__': lambda self: self,
+            '__exit__': lambda *args: None,
+            'read': lambda self: b'',
+        })()
+        with patch.object(release_metadata.urllib.request, 'urlopen', return_value=response):
+            with patch.object(release_metadata.json, 'load', return_value=self._release()):
+                self.assertTrue(release_metadata.release_is_complete('U707T/iris', 'v3.1.0', 'token'))
+
+    def test_missing_asset_requires_rerun(self):
+        response = type('Response', (), {
+            '__enter__': lambda self: self,
+            '__exit__': lambda *args: None,
+            'read': lambda self: b'',
+        })()
+        incomplete = self._release(assets=self._release()['assets'][:-1])
+        with patch.object(release_metadata.urllib.request, 'urlopen', return_value=response):
+            with patch.object(release_metadata.json, 'load', return_value=incomplete):
+                self.assertFalse(release_metadata.release_is_complete('U707T/iris', 'v3.1.0', 'token'))
 
 
 if __name__ == '__main__':

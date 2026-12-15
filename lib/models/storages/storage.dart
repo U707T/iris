@@ -90,6 +90,8 @@ sealed class Storage with _$Storage implements _Storage {
         if (isAndroid && path[0].startsWith('content://')) {
           return getContentFiles(
             path.join('%2F'),
+            storage: this as LocalStorage,
+            storageType: type,
             mediaOnly: mediaOnly,
             scan: scan,
           );

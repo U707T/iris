@@ -93,7 +93,7 @@ class StoragesList extends HookWidget {
               : PopupMenuButton<StorageOptions>(
                   tooltip: t.menu,
                   clipBehavior: Clip.hardEdge,
-                  onSelected: (value) {
+                  onSelected: (value) async {
                     switch (value) {
                       case StorageOptions.edit:
                         switch (storage.type) {
@@ -117,7 +117,7 @@ class StoragesList extends HookWidget {
                         }
                         break;
                       case StorageOptions.remove:
-                        useStorageStore().removeStorage(storage);
+                        await _confirmStorageRemoval(context, storage);
                         break;
                     }
                   },
@@ -141,5 +141,35 @@ class StoragesList extends HookWidget {
         );
       },
     );
+  }
+
+  Future<void> _confirmStorageRemoval(
+    BuildContext context,
+    Storage storage,
+  ) async {
+    if (storage.type == StorageType.none) return;
+    final t = getLocalizations(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(t.remove),
+        content: Text(
+          '${t.remove} "${storage.name}"?${storage.type == StorageType.webdav ? '\n\n${t.remove_webdav_credentials}' : ''}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(t.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(t.remove),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await useStorageStore().removeStorage(storage);
+    }
   }
 }

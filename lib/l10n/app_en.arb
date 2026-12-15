@@ -89,6 +89,7 @@
   "refresh": "Refresh",
   "releasePage": "Release page",
   "remove": "Remove",
+  "remove_webdav_credentials": "The saved WebDAV address and credentials will also be removed.",
   "remove_favorite": "Remove favorite",
   "repeat_all": "Repeat: All",
   "repeat_none": "Repeat: None",
@@ -129,6 +130,14 @@
   "search_results": "Search results",
   "searching": "Searching...",
   "no_search_results": "No results found",
+  "search_partial_failed": "Some folders could not be read ({count}); results may be incomplete.",
+  "@search_partial_failed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "search_depth": "Search depth",
   "screenshot": "Screenshot",
   "screenshot_saved": "Screenshot saved",

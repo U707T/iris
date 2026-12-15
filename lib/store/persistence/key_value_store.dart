@@ -50,11 +50,25 @@ class FileKeyValueStore implements KeyValueStore, RecoverableKeyValueStore {
   final RenameFile _rename;
   Future<Directory>? _directoryFuture;
 
-  Future<Directory> _directory() =>
-      _directoryFuture ??= _directoryProvider().then((directory) async {
+  Future<Directory> _directory() {
+    final existing = _directoryFuture;
+    if (existing != null) return existing;
+    late final Future<Directory> future;
+    future = () async {
+      try {
+        final directory = await _directoryProvider();
         await directory.create(recursive: true);
         return directory;
-      });
+      } catch (_) {
+        // 启动时 directory provider 可能瞬时失败（SD 卡 / 挂载点还没就绪）。
+        // 失败结果不能缓存在进程里，否则「稍后重试」永远拿到同一个失败 Future。
+        if (identical(_directoryFuture, future)) _directoryFuture = null;
+        rethrow;
+      }
+    }();
+    _directoryFuture = future;
+    return future;
+  }
 
   Future<File> _file(String key) async {
     final directory = await _directory();

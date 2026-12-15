@@ -15,6 +15,14 @@ WebDAVStorage _storage(List<String> basePath, {bool https = false}) =>
     );
 
 void main() {
+  test('目录路径逐段编码 # / ? / % / 空格', () {
+    expect(
+      buildWebDAVPath(const ['/dav', '剧集 #1?', '100%']),
+      '/dav/%E5%89%A7%E9%9B%86%20%231%3F/100%25',
+    );
+    expect(buildWebDAVPath(const []), '/');
+  });
+
   group('buildWebDAVFileUri', () {
     test('默认 /dav 路径', () {
       expect(

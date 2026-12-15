@@ -46,6 +46,7 @@ class PlayerGestureLayer extends StatefulWidget {
     this.levels,
     this.allowVertical = true,
     this.deferSingleTap,
+    this.readTapIntent,
     this.onScrubActiveChanged,
     this.onHover,
     this.onWindowDrag,
@@ -74,6 +75,11 @@ class PlayerGestureLayer extends StatefulWidget {
   /// 主窗口只在「收起控制栏」时推迟（唤起必须秒开）；短视频的
   /// 「播放 / 暂停」一直推迟（否则双击中间 1/3 会先暂停一下）。
   final bool Function()? deferSingleTap;
+
+  /// 点击发生时读取「这次点击要做什么」（例如控制栏此刻是否显示 /
+  /// 播放器此刻是否在播放）。推迟确认的单击和双击都通过
+  /// [PlayerTapGestureRecognizer.pendingTapIntent] 拿到按下时的值。
+  final Object? Function()? readTapIntent;
 
   /// 长按开始（倍速）
   final VoidCallback onLongPressStart;
@@ -165,7 +171,8 @@ class _PlayerGestureLayerState extends State<PlayerGestureLayer> {
   void _wireCallbacks() {
     _tap
       ..onTap = widget.onTap
-      ..onDoubleTap = _handleDoubleTap;
+      ..onDoubleTap = _handleDoubleTap
+      ..captureTapIntent = widget.readTapIntent;
 
     _longPress
       ..onLongPressStart = (_) {
@@ -292,6 +299,8 @@ class _PlayerGestureLayerState extends State<PlayerGestureLayer> {
     _pinchStartZoom = widget.readZoom!();
     // 双指按下：中断进行中的拖动，避免「缩放同时还在 seek」
     _seek.cancel();
+    _delegate.enabled = false;
+    _drag.cancelForMultiTouch();
     seekHub.hud.hideScrub();
     widget.onScrubActiveChanged?.call(false);
     unawaited(widget.levels?.end() ?? Future<void>.value());
@@ -317,6 +326,7 @@ class _PlayerGestureLayerState extends State<PlayerGestureLayer> {
     _pointers.remove(event.pointer);
     if (_pointers.length < 2) {
       _pinchStartDistance = null;
+      _delegate.enabled = true;
       widget.onZoomIndicator?.call(false);
     }
   }
@@ -374,19 +384,19 @@ class _PlayerGestureLayerState extends State<PlayerGestureLayer> {
           // 更深, 会先注册, 仍然优先。
           PlayerTapGestureRecognizer:
               GestureRecognizerFactoryWithHandlers<PlayerTapGestureRecognizer>(
-            () => _tap,
-            (_) {},
-          ),
+                () => _tap,
+                (_) {},
+              ),
           PlayerDragGestureRecognizer:
               GestureRecognizerFactoryWithHandlers<PlayerDragGestureRecognizer>(
-            () => _drag,
-            (_) {},
-          ),
+                () => _drag,
+                (_) {},
+              ),
           LongPressGestureRecognizer:
               GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
-            () => _longPress,
-            (_) {},
-          ),
+                () => _longPress,
+                (_) {},
+              ),
         },
         child: widget.child,
       ),

@@ -118,6 +118,7 @@ class ShortVideoPool extends ChangeNotifier {
   bool _applyScheduled = false;
   bool disposed = false;
   bool _preloadingEnabled = true;
+  bool _pausedInBackground = false;
 
   /// Whether adjacent media may be kept loaded (the current slot is unaffected).
   bool get preloadingEnabled => _preloadingEnabled;
@@ -133,6 +134,29 @@ class ShortVideoPool extends ChangeNotifier {
     // unloading until resume; a microtask also keeps native work out of build
     // when this policy changes from an initial hook effect or a PiP update.
     scheduleMicrotask(applyPending);
+  }
+
+  /// Android 非画中画后台期间：装载完成或补播时不要自动出声。
+  ///
+  /// 用户在后台回来后应重新按前台语义恢复自动播放；这不等同于手动暂停。
+  void setPausedInBackground(bool paused) {
+    if (disposed || paused == _pausedInBackground) return;
+    _pausedInBackground = paused;
+    if (paused) silence();
+  }
+
+  // 回到前台后重新按当前队列语义播放当前项；用户手动暂停的不抢。
+  void resumeIfPausedInBackground() {
+    if (disposed || _pausedInBackground || userPaused) return;
+    final active = slotFor(currentFeedIndex);
+    if (active != null &&
+        !active.initializing &&
+        !active._busy &&
+        !active._pendingStop &&
+        active.error == null &&
+        active.player.state.playing == false) {
+      playSlot(active, force: true);
+    }
   }
 
   void _releaseSlot(ShortVideoSlot slot) {
@@ -175,14 +199,34 @@ class ShortVideoPool extends ChangeNotifier {
   void reconcile(int current, List<PlayQueueItem> items) {
     if (disposed) return;
 
-    // 队列变化时校验槽位承载的文件是否仍然匹配
+    // 队列变化时校验槽位承载的文件是否仍然匹配。
+    //
+    // 随机 / 恢复顺序会重排整个队列，但条目本身（PlayQueueItem.index）不变：
+    // 用旧 feed 位置直接对比新列表会把当前视频也当成「换了」，导致切随机时
+    // 当前视频被停止并从头重开。这里按稳定条目身份把槽位重映射到新位置，
+    // 只有条目真的从队列里消失（或被替换）才释放。
     if (!identical(items, this.items)) {
+      // 只有真正分配过媒体（loadedFile 非空）的槽位才按条目身份重映射；
+      // 还没装载的槽位本来就靠下面按新队列重新分配，不能拿 null 去比较。
+      final oldItems = this.items;
+      final newFeedIndexes = <int, int>{
+        for (var i = 0; i < items.length; i++) items[i].index: i,
+      };
       for (final slot in slots) {
+        if (slot.loadedFile == null) continue;
         final index = slot.feedIndex;
         if (index == null) continue;
-        if (index >= items.length || items[index].file != slot.loadedFile) {
+        if (index >= oldItems.length) {
           _releaseSlot(slot);
+          continue;
         }
+        final entryIndex = oldItems[index].index;
+        final int? newIndex = newFeedIndexes[entryIndex];
+        if (newIndex == null || items[newIndex].file != slot.loadedFile) {
+          _releaseSlot(slot);
+          continue;
+        }
+        slot.feedIndex = newIndex;
       }
     }
 
@@ -313,8 +357,12 @@ class ShortVideoPool extends ChangeNotifier {
 
   /// Start playback and surface a backend refusal through the existing error
   /// overlay instead of silently leaving the feed black with no audio.
-  void playSlot(ShortVideoSlot slot) {
-    if (disposed || slot != activeSlot || userPaused || slot.initializing) {
+  void playSlot(ShortVideoSlot slot, {bool force = false}) {
+    if (disposed ||
+        slot != activeSlot ||
+        userPaused ||
+        slot.initializing ||
+        (_pausedInBackground && !force)) {
       return;
     }
     final token = slot.token;
@@ -330,7 +378,8 @@ class ShortVideoPool extends ChangeNotifier {
         if (disposed || request != slot._playRequest) return;
         if (token != slot.token ||
             slotFor(currentFeedIndex) != slot ||
-            userPaused) {
+            userPaused ||
+            (_pausedInBackground && !force)) {
           await slot.player.pause().catchError((_) {});
           return;
         }
@@ -618,7 +667,9 @@ class ShortVideoPool extends ChangeNotifier {
       unawaited(_syncVideoOutputSize(slot, token: token, delay: true));
 
       // 已成为当前视频则开始播放 (用户主动暂停过 / 已被卸载则跳过)
-      if (!userPaused && slotFor(currentFeedIndex) == slot) {
+      if (!userPaused &&
+          slotFor(currentFeedIndex) == slot &&
+          !_pausedInBackground) {
         playSlot(slot);
       }
 
@@ -775,14 +826,30 @@ class ShortVideoPool extends ChangeNotifier {
             logger('Previous short video save failed: $e');
           })
           .then((_) async {
+            Object? firstError;
+            StackTrace? firstStack;
             for (final save in saves) {
-              await writeProgress(
-                Progress(
-                  dateTime: DateTime.now().toUtc(),
-                  position: save.position,
-                  duration: save.duration,
-                  file: save.file,
-                ),
+              try {
+                await writeProgress(
+                  Progress(
+                    dateTime: DateTime.now().toUtc(),
+                    position: save.position,
+                    duration: save.duration,
+                    file: save.file,
+                  ),
+                );
+              } catch (e, stack) {
+                // 单条失败不能丢掉同批其余视频的进度：继续写，最后再把
+                // 第一个错误抛给调用方（关窗路径仍能感知失败）。
+                firstError ??= e;
+                firstStack ??= stack;
+                logger('Short video progress save failed: $e');
+              }
+            }
+            if (firstError != null) {
+              Error.throwWithStackTrace(
+                firstError,
+                firstStack ?? StackTrace.current,
               );
             }
           });

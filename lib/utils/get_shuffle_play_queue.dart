@@ -19,11 +19,8 @@ List<PlayQueueItem> getShufflePlayQueue(
   final int currentItemIndex =
       shuffledList.indexWhere((element) => element.index == index);
 
-  if (currentItemIndex == -1) {
-    return shuffledList;
-  }
-
-  final PlayQueueItem currentItem = shuffledList.removeAt(currentItemIndex);
+  final PlayQueueItem? currentItem =
+      currentItemIndex == -1 ? null : shuffledList.removeAt(currentItemIndex);
   for (int i = shuffledList.length - 1; i > 0; i--) {
     final int j = random.nextInt(i + 1);
     final temp = shuffledList[i];
@@ -31,7 +28,7 @@ List<PlayQueueItem> getShufflePlayQueue(
     shuffledList[j] = temp;
   }
 
-  shuffledList.insert(0, currentItem);
+  if (currentItem != null) shuffledList.insert(0, currentItem);
 
   return shuffledList;
 }

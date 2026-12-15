@@ -11,13 +11,13 @@ import 'package:iris/models/storages/storage.dart';
 import 'package:iris/models/store/app_state.dart';
 import 'package:iris/models/store/play_queue_state.dart';
 import 'package:iris/store/use_app_store.dart';
-import 'package:iris/store/use_play_queue_store.dart';
 import 'package:iris/utils/background_isolate.dart';
 import 'package:iris/utils/files_sort.dart';
 import 'package:iris/utils/get_localizations.dart';
 import 'package:iris/utils/logger.dart';
 import 'package:iris/utils/path_conv.dart';
 import 'package:iris/utils/platform.dart';
+import 'package:iris/utils/toggle_shuffle.dart';
 import 'package:path/path.dart' as p;
 import 'package:iris/models/file.dart';
 import 'package:iris/utils/check_content_type.dart';
@@ -170,8 +170,12 @@ Future<LocalStorageDiscovery?> _discoverLocalStorages({
         });
     final sdcard = await androidXStorage.getSDCardStorageDirectory().catchError(
       (error) {
-        logger('Error getting SD card: $error');
-        failed = true;
+        // 无 SD 卡的设备会以 SDCardNotFound 报错；这是正常的“没有该存储”，
+        // 不是枚举失败，不能污染 discovery.failed 或让发现缓存永不生效。
+        if (!error.toString().contains('SDCardNotFound')) {
+          logger('Error getting SD card: $error');
+          failed = true;
+        }
         return null;
       },
     );
@@ -346,10 +350,7 @@ Future<PlayQueueState?> _scanLocalPlayQueue(_LocalPlayQueueScan request) async {
   }
   // 文件已移动、扫描结果不完整时，不能把目录第一条当作用户的选择。
   if (clickedIndex < 0) return null;
-  return PlayQueueState(
-    playQueue: playQueue,
-    currentIndex: clickedIndex,
-  );
+  return PlayQueueState(playQueue: playQueue, currentIndex: clickedIndex);
 }
 
 /// 目录回扫不可用时的降级队列：只把目标文件本身入队。
@@ -387,8 +388,7 @@ Future<void> pickLocalFile() async {
 
     if (playQueue == null || playQueue.playQueue.isEmpty) return;
 
-    await useAppStore().updateAutoPlay(true);
-    await usePlayQueueStore().update(
+    await replacePlayQueue(
       playQueue: playQueue.playQueue,
       index: playQueue.currentIndex,
     );
@@ -415,8 +415,8 @@ Future<List<FileItem>> getLocalFiles(
   final exists = await directory.exists();
   if (scan?.isCancelled == true) return [];
   if (!exists) {
-    logger('Error: Directory does not exist at $directoryPath');
-    return [];
+    logger('Directory does not exist at $directoryPath');
+    throw FileSystemException('Directory does not exist', directoryPath);
   }
 
   return scanLocalDirectoryEntries(
@@ -505,8 +505,7 @@ Future<List<FileItem>> scanLocalDirectoryEntries(
 Future<void> pickContentFile() async {
   final file = await SafUtil().pickFile(mimeTypes: ['video/*', 'audio/*']);
   if (file != null) {
-    await useAppStore().updateAutoPlay(true);
-    await usePlayQueueStore().update(
+    await replacePlayQueue(
       playQueue: [
         PlayQueueItem(
           // 类型从名字推: 系统选择器可以选音频, 不能默认按视频处理
@@ -521,6 +520,8 @@ Future<void> pickContentFile() async {
 
 Future<List<FileItem>> getContentFiles(
   String uri, {
+  LocalStorage? storage,
+  StorageType? storageType,
   bool mediaOnly = false,
   DirectoryScan? scan,
 }) async {
@@ -540,6 +541,8 @@ Future<List<FileItem>> getContentFiles(
     }
     fileItems.add(
       FileItem(
+        storageId: storage?.id ?? '',
+        storageType: storageType ?? storage?.type ?? StorageType.none,
         name: file.name,
         uri: file.uri,
         path: [uri, file.name],

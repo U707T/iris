@@ -124,6 +124,26 @@ void useAppLifecycle() {
     return null;
   }, [appLifecycleState]);
 
+  // 后台期间才真正开始播放（例如装载/首帧在后台完成、自动连播）时同样暂停。
+  // 上面的 effect 只在生命周期转换那一刻检查 isPlaying；转换之后才开始的
+  // 播放不会再有生命周期事件，必须在这里补上。
+  useEffect(() {
+    if (!isAndroid || appLifecycleState == null || !isPlaying) return null;
+    if (shouldPauseOnBackground(
+      isAndroid: isAndroid,
+      lifecycle: appLifecycleState,
+      isInPictureInPicture: isPictureInPicture,
+      autoPictureInPictureArmed: false,
+    )) {
+      pausedByLifecycle.value = true;
+      unawaited(context.read<MediaPlayer>().pause());
+      logger(
+        'Paused playback that started after the app moved to the background',
+      );
+    }
+    return null;
+  }, [isPlaying, appLifecycleState]);
+
   // 长时间播放中途崩溃 / 被系统杀掉时的兜底: 播放中每 30s 检查一次,
   // 只有位置前进超过 20s 才真正写盘 (历史是整份 JSON 加密写, 别写太勤)。
   final lastAutoSavePosition = useRef<Duration?>(null);

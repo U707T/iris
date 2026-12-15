@@ -55,11 +55,22 @@ class PlayerDragGestureRecognizer extends OneSequenceGestureRecognizer {
     super.debugOwner,
     super.supportedDevices,
     bool Function(int buttons)? allowedButtonsFilter,
-  }) : super(
-         allowedButtonsFilter: allowedButtonsFilter ?? _primaryButtonOnly,
-       );
+  }) : super(allowedButtonsFilter: allowedButtonsFilter ?? _primaryButtonOnly);
 
   final PlayerDragDelegate delegate;
+
+  /// 当前跟踪的主指针（未被取消/接管时非空）。手势层在第二指按下时用它
+  /// 收掉主指针，避免主指针之后继续拿走横滑 / 纵向手势。
+  bool get isTracking => _pointer != null;
+
+  /// 第二指按下时调用：如果主指针已经在跟踪中，立即放弃这次拖动。
+  void cancelForMultiTouch() {
+    if (_pointer == null) return;
+    if (_accepted && !_windowDragStarted && _axis != null) {
+      delegate.onCancel?.call(_axis!);
+    }
+    _finish();
+  }
 
   /// 只认主键。
   ///
@@ -126,6 +137,13 @@ class PlayerDragGestureRecognizer extends OneSequenceGestureRecognizer {
 
   void _handleMove(PointerMoveEvent event) {
     final delta = event.position - _startGlobal;
+
+    // 第二指按下后由手势层暂停拖动参与；如果第一指仍有移动事件，立即拒绝，
+    // 防止双指缩放时又启动横滑 seek / 纵向亮度音量。
+    if (!delegate.enabled) {
+      _reject();
+      return;
+    }
 
     // 桌面端鼠标 / 触控板：越过死区就是「拖窗口」，不再参与播放器手势
     if (delegate.windowDragOnNonTouch &&

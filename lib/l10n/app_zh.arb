@@ -89,6 +89,7 @@
   "refresh": "刷新",
   "releasePage": "发布页面",
   "remove": "移除",
+  "remove_webdav_credentials": "已保存的 WebDAV 地址和凭据也会一并移除。",
   "remove_favorite": "移除收藏",
   "repeat_all": "重复: 全部",
   "repeat_none": "重复: 关闭",
@@ -129,6 +130,14 @@
   "search_results": "搜索结果",
   "searching": "搜索中...",
   "no_search_results": "未找到结果",
+  "search_partial_failed": "有 {count} 个文件夹无法读取，结果可能不完整。",
+  "@search_partial_failed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "search_depth": "搜索深度",
   "screenshot": "截图",
   "screenshot_saved": "截图已保存",

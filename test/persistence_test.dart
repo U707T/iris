@@ -209,6 +209,24 @@ void main() {
     expect(await store.read('k'), isNull);
   });
 
+  test('目录瞬时失败后下一次读取会重新获取目录', () async {
+    final directory = await Directory.systemTemp.createTemp('iris_retry_');
+    addTearDown(() => directory.delete(recursive: true));
+    var calls = 0;
+    final store = FileKeyValueStore(
+      directoryProvider: () async {
+        calls++;
+        if (calls == 1) throw const FileSystemException('not mounted yet');
+        return directory;
+      },
+    );
+
+    await expectLater(store.read('k'), throwsA(isA<FileSystemException>()));
+    await store.write('k', 'recovered');
+    expect(await store.read('k'), 'recovered');
+    expect(calls, 2);
+  });
+
   test('加载失败后拒绝覆盖写入', () async {
     final store = _FailingReadStore();
     final persistence = _persistence(store);

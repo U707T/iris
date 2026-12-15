@@ -72,7 +72,9 @@ PlayQueueState mergePlayQueueImport({
   if (current.playQueue.isEmpty) return imported;
 
   final int start =
-      current.playQueue.map((item) => item.index).reduce((a, b) => a > b ? a : b) +
+      current.playQueue
+          .map((item) => item.index)
+          .reduce((a, b) => a > b ? a : b) +
       1;
   final appended = [
     for (var i = 0; i < imported.playQueue.length; i++)
@@ -150,9 +152,14 @@ BackupContent _decodeJsonBackup(Map<String, dynamic> map) {
     throw const FormatException(unrecognizedBackupMessage);
   }
 
-  // 兼容没有 format 包裹的裸状态（旧版本手工备份 / 直接拷贝的落盘 JSON）。
-  if (map.containsKey('playQueue')) return _queueBackup(map);
-  if (map.containsKey('history')) return _historyBackup(map);
+  // 兼容没有 format 包裹的裸状态（旧版本手工备份 / 直接拷贝的落盘 JSON），
+  // 以及当前版本 JsonPersistence 落盘的 {schema, data} 外壳。
+  final rawData = map['data'];
+  final payload = map.containsKey('schema') && rawData is Map
+      ? Map<String, dynamic>.from(rawData)
+      : map;
+  if (payload.containsKey('playQueue')) return _queueBackup(payload);
+  if (payload.containsKey('history')) return _historyBackup(payload);
 
   throw const FormatException(unrecognizedBackupMessage);
 }
@@ -190,9 +197,7 @@ List<FileItem> _decodePlaylist(String content) {
     if (line.isEmpty || line.startsWith('#')) continue;
 
     final uri = Uri.tryParse(line);
-    final path = uri != null && uri.scheme == 'file'
-        ? uri.toFilePath()
-        : line;
+    final path = uri != null && uri.scheme == 'file' ? uri.toFilePath() : line;
 
     // 只导入能看出媒体类型的行：m3u 里也常有网页链接 / 字幕 / 封面。
     if (mediaTypeOf(path) == ContentType.other) continue;

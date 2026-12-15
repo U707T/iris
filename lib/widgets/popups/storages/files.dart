@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_zustand/flutter_zustand.dart';
 import 'package:iris/globals.dart' as globals;
-import 'package:iris/l10n/app_localizations.dart';
 import 'package:iris/models/file.dart';
 import 'package:iris/models/storages/directory_scan.dart';
 import 'package:iris/models/storages/storage.dart';
@@ -299,16 +298,5 @@ class Files extends HookWidget {
   }
 }
 
-/// 目录读取失败原因 → 一行本地化文案。
-///
-/// 与播放错误原因（`playback_error_reason.dart`）同一套做法：分类逻辑在
-/// `utils/file_list_error_reason.dart` 里单测，文案只在这里映射一次。
-String fileListErrorLabel(AppLocalizations t, FileListErrorReason reason) {
-  return switch (reason) {
-    FileListErrorReason.timeout => t.files_error_timeout,
-    FileListErrorReason.network => t.files_error_network,
-    FileListErrorReason.unreadable => t.files_error_unreadable,
-    FileListErrorReason.connectionChanged => t.files_error_connection_changed,
-    FileListErrorReason.unknown => t.unable_to_fetch_files,
-  };
-}
+// fileListErrorLabel 已移到 utils/file_list_error_reason.dart（搜索对话框和
+// 文件面板共用同一套失败文案）。

@@ -218,6 +218,7 @@ class PlayQueueStore extends PersistentStore<PlayQueueState> {
           // 两个 store 的加载顺序把 autoPlay 冲掉。见 globals.autoPlayOnLaunch。
           globals.autoPlayOnLaunch = true;
           await useAppStore().updateAutoPlay(true);
+          await useAppStore().updateShuffle(false);
           await persistence.save(state);
           return state;
         }
@@ -231,6 +232,7 @@ class PlayQueueStore extends PersistentStore<PlayQueueState> {
             // 两个 store 的加载顺序把 autoPlay 冲掉。见 globals.autoPlayOnLaunch。
             globals.autoPlayOnLaunch = true;
             await useAppStore().updateAutoPlay(true);
+            await useAppStore().updateShuffle(false);
             await persistence.save(state);
             return state;
           }
@@ -247,6 +249,7 @@ class PlayQueueStore extends PersistentStore<PlayQueueState> {
           // 两个 store 的加载顺序把 autoPlay 冲掉。见 globals.autoPlayOnLaunch。
           globals.autoPlayOnLaunch = true;
           await useAppStore().updateAutoPlay(true);
+          await useAppStore().updateShuffle(false);
           final state = PlayQueueState(
             playQueue: [
               PlayQueueItem(

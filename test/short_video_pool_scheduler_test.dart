@@ -654,4 +654,37 @@ void main() {
     pool.dispose();
     await ui.dispose();
   });
+
+  testWidgets('background pause silences and foreground resumes active item', (
+    tester,
+  ) async {
+    final pool = ShortVideoPool(
+      buildMedia: (file) => Media(file.uri),
+      initialSlots: _slots(),
+      writeProgress: (_) async {},
+      loadSlot: (_, _) async {},
+    );
+    pool.reconcile(0, _items(2));
+    pool.applyPending();
+    await tester.pump();
+    final active = pool.slotFor(0)!;
+    expect(active.player.state.playing, isTrue);
+
+    pool.setPausedInBackground(true);
+    await tester.pump();
+    expect(active.player.state.playing, isFalse);
+    expect((active.player as _Player).plays, 1);
+    // A playback request through the pool must not start while backgrounded.
+    pool.playSlot(active);
+    await tester.pump();
+    expect(active.player.state.playing, isFalse);
+
+    pool.setPausedInBackground(false);
+    pool.resumeIfPausedInBackground();
+    await tester.pump();
+    expect(active.player.state.playing, isTrue);
+    expect((active.player as _Player).plays, 2);
+    pool.dispose();
+    await tester.pump();
+  });
 }

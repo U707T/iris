@@ -20,10 +20,9 @@ void main() {
           behavior: HitTestBehavior.opaque,
           gestures: {
             PlayerTapGestureRecognizer:
-                GestureRecognizerFactoryWithHandlers<PlayerTapGestureRecognizer>(
-              () => recognizer,
-              (_) {},
-            ),
+                GestureRecognizerFactoryWithHandlers<
+                  PlayerTapGestureRecognizer
+                >(() => recognizer, (_) {}),
           },
           child: const SizedBox.expand(),
         ),
@@ -125,12 +124,10 @@ void main() {
     expect(taps, 1);
   });
 
-  testWidgets('deferSingleTap: 单击推迟到双击窗口之后（短视频的播放暂停）',
-      (tester) async {
+  testWidgets('deferSingleTap: 单击推迟到双击窗口之后（短视频的播放暂停）', (tester) async {
     var taps = 0;
     var doubles = 0;
-    final recognizer =
-        PlayerTapGestureRecognizer(deferSingleTap: () => true)
+    final recognizer = PlayerTapGestureRecognizer(deferSingleTap: () => true)
       ..onTap = (() => taps++)
       ..onDoubleTap = ((_) => doubles++);
 
@@ -151,5 +148,25 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(doubles, 1);
     expect(taps, 1, reason: '双击时那次待确认的单击被撤销');
+  });
+
+  testWidgets('deferSingleTap: 延迟确认时保留按下时的点击意图', (tester) async {
+    var visible = true;
+    String? actedOn;
+    final recognizer = PlayerTapGestureRecognizer(deferSingleTap: () => true);
+    recognizer.captureTapIntent = () => visible;
+    recognizer.onTap = () =>
+        actedOn = recognizer.pendingTapIntent == true ? 'hide' : 'show';
+    addTearDown(recognizer.dispose);
+
+    await pumpRecognizer(tester, recognizer: recognizer);
+    final location = tester.getCenter(find.byType(SizedBox));
+
+    await tester.tapAt(location);
+    // 推迟期间控制栏自动隐藏，改变了当前状态；到期仍按点击那一刻执行「收起」。
+    visible = false;
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(actedOn, 'hide');
   });
 }

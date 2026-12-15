@@ -47,6 +47,14 @@ class PlaybackLoadSession extends ChangeNotifier {
 
   bool get hasError => loadError != null || runtimeError != null;
 
+  /// 清除运行期错误（「重试」续播时用）：保留已装载的媒体、位置与进度，
+  /// 不 invalidate 当前代际。装载期错误仍按原路径整段重开。
+  void clearRuntimeError() {
+    if (runtimeError == null) return;
+    runtimeError = null;
+    notifyListeners();
+  }
+
   /// 当前装载代际: 自动重试前用它确认"还是同一次装载、没有被换片作废"。
   int get generation => _generation;
 

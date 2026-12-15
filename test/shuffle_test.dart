@@ -40,6 +40,11 @@ void main() {
       final queue = _queue(5);
       final shuffled = getShufflePlayQueue(queue, 99);
       expect(_indices(shuffled).toSet(), _indices(queue).toSet());
+      expect(
+        _indices(shuffled),
+        isNot(_indices(queue)),
+        reason: '停止态（currentIndex=-1）切随机也必须真的洗牌',
+      );
     });
 
     test('单条队列原样返回', () {

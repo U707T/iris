@@ -6,12 +6,12 @@ import 'package:flutter_zustand/flutter_zustand.dart';
 import 'package:iris/models/file.dart';
 import 'package:iris/models/progress.dart';
 import 'package:iris/models/storages/storage.dart';
-import 'package:iris/store/use_app_store.dart';
 import 'package:iris/store/use_history_store.dart';
 import 'package:iris/store/use_play_queue_store.dart';
 import 'package:iris/utils/format_date_time.dart';
 import 'package:iris/utils/get_localizations.dart';
 import 'package:iris/utils/playback_progress.dart';
+import 'package:iris/utils/toggle_shuffle.dart';
 import 'package:iris/widgets/media_row.dart';
 import 'package:iris/widgets/panel.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
@@ -34,8 +34,6 @@ class History extends HookWidget {
     }, [history]);
 
     Future<void> play(int index) async {
-      await useAppStore().updateAutoPlay(true);
-
       final playQueue = historyList
           .asMap()
           .map(
@@ -47,7 +45,7 @@ class History extends HookWidget {
           .values
           .toList();
 
-      usePlayQueueStore().update(playQueue: playQueue, index: index);
+      await replacePlayQueue(playQueue: playQueue, index: index);
     }
 
     return Column(

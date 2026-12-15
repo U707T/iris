@@ -33,6 +33,7 @@ import 'package:iris/utils/logger.dart';
 import 'package:iris/utils/picture_in_picture.dart';
 import 'package:iris/utils/platform.dart';
 import 'package:iris/utils/short_video.dart';
+import 'package:iris/utils/toggle_shuffle.dart';
 import 'package:iris/store/use_app_store.dart';
 import 'package:iris/store/use_play_queue_store.dart';
 import 'package:provider/provider.dart';
@@ -76,6 +77,10 @@ class Player extends HookWidget {
     final isHovering = usePlayerUiStore().select(
       context,
       (state) => state.isHovering,
+    );
+    final isMoreMenuOpen = usePlayerUiStore().select(
+      context,
+      (state) => state.isMoreMenuOpen,
     );
     final isPlaying = context.select<MediaPlayer, bool>(
       (player) => player.isPlaying,
@@ -130,7 +135,10 @@ class Player extends HookWidget {
 
     // 画中画: 平台状态镜像 + Android 自动进入的武装 / 解除。
     // 必须放在 file 之后 —— 条件是"当前这条是不是视频"。
-    usePictureInPicture(file: file, hasOverlay: !isRouteCurrent);
+    usePictureInPicture(
+      file: file,
+      hasOverlay: !isRouteCurrent || isMoreMenuOpen,
+    );
 
     final focusNode = useFocusNode();
 
@@ -163,7 +171,7 @@ class Player extends HookWidget {
           ..playing = autoHideEligible
           ..seeking = isSeeking
           ..hovering = isHovering
-          ..overlayOpen = !isRouteCurrent
+          ..overlayOpen = !isRouteCurrent || isMoreMenuOpen
           ..active = !isShortVideoMode
           ..sync();
         return;
@@ -176,6 +184,7 @@ class Player extends HookWidget {
         isSeeking,
         isHovering,
         isRouteCurrent,
+        isMoreMenuOpen,
         isShortVideoMode,
       ],
     );
@@ -342,13 +351,15 @@ class Player extends HookWidget {
         // 连续拖入时先收掉上一条, 不要叠一摞 SnackBar。
         showDropFeedback(
           context,
-          getLocalizations(context).drop_files_loaded(playQueue.playQueue.length),
+          getLocalizations(context)
+              .drop_files_loaded(playQueue.playQueue.length),
         );
 
-        useAppStore().updateAutoPlay(true);
-        usePlayQueueStore().update(
-          playQueue: playQueue.playQueue,
-          index: playQueue.currentIndex,
+        unawaited(
+          replacePlayQueue(
+            playQueue: playQueue.playQueue,
+            index: playQueue.currentIndex,
+          ),
         );
       },
       child: PopScope(

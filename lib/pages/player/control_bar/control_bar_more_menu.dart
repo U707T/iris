@@ -87,8 +87,10 @@ class MoreMenuButton extends HookWidget {
       (state) => state.orientation,
     );
     final int volume = useAppStore().select(context, (state) => state.volume);
-    final bool isMuted =
-        useAppStore().select(context, (state) => state.isMuted);
+    final bool isMuted = useAppStore().select(
+      context,
+      (state) => state.isMuted,
+    );
     final orientationLabels = {
       ScreenOrientation.device: t.device,
       ScreenOrientation.landscape: t.landscape,
@@ -238,13 +240,12 @@ class MoreMenuButton extends HookWidget {
               icon: isMuted || volume == 0
                   ? Icons.volume_off_rounded
                   : volume < 50
-                      ? Icons.volume_down_rounded
-                      : Icons.volume_up_rounded,
+                  ? Icons.volume_down_rounded
+                  : Icons.volume_up_rounded,
               label: t.volume,
               value: isMuted ? t.mute : '$volume',
-              onTap: () => showControlForHover(
-                showVolumeDialog(context, showControl),
-              ),
+              onTap: () =>
+                  showControlForHover(showVolumeDialog(context, showControl)),
             ),
           if (hasVideos && width >= 1200)
             _MoreAction(
@@ -365,6 +366,8 @@ class MoreMenuButton extends HookWidget {
     return MenuAnchor(
       controller: menuController,
       style: menuStyle,
+      onOpen: () => usePlayerUiStore().updateIsMoreMenuOpen(true),
+      onClose: () => usePlayerUiStore().updateIsMoreMenuOpen(false),
       menuChildren: [
         for (final group in groups)
           if (group.actions.isNotEmpty)
@@ -539,9 +542,8 @@ class _MoreSheetRow extends StatelessWidget {
           ? null
           : Text(
               trailing,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: scheme.onSurfaceVariant),
             ),
       onTap: onTap,
     );

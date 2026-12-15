@@ -108,6 +108,8 @@ if ($LibraryOnly) { return }
 $work = $null
 $verifiedTarget = $null
 $installStarted = $false
+$updateMutex = $null
+$hasMutex = $false
 try {
     Assert-UpdateSource $DownloadUrl $Sha256
     $verifiedTarget = [IO.Path]::GetFullPath($InstallDirectory)
@@ -121,6 +123,17 @@ try {
         [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($ReadyFile)) -ine $PSScriptRoot) {
         throw 'Invalid updater readiness path.'
     }
+    # Only one updater may replace files in a given installation directory.
+    $mutexName = 'Local\IRIS-Update-' + [BitConverter]::ToString(
+        [Security.Cryptography.SHA256]::HashData(
+            [Text.Encoding]::UTF8.GetBytes($verifiedTarget.ToLowerInvariant()))).Replace('-', '')
+    $updateMutex = New-Object System.Threading.Mutex($false, $mutexName)
+    try {
+        $hasMutex = $updateMutex.WaitOne(0)
+    } catch [System.Threading.AbandonedMutexException] {
+        $hasMutex = $true
+    }
+    if (-not $hasMutex) { throw 'Another IRIS updater is already running.' }
     Set-Content -LiteralPath $ReadyFile -Value 'ready' -Encoding ASCII
     $work = Join-Path ([IO.Path]::GetTempPath()) ('iris-update-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $work | Out-Null
@@ -151,4 +164,9 @@ try {
         Start-Process -FilePath (Join-Path $verifiedTarget 'iris.exe') -WorkingDirectory $verifiedTarget
     }
     exit 1
+} finally {
+    if ($updateMutex) {
+        if ($hasMutex) { $updateMutex.ReleaseMutex() }
+        $updateMutex.Dispose()
+    }
 }

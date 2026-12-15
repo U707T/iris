@@ -34,18 +34,22 @@ class GestureOverlay extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isPlaying =
-        context.select<MediaPlayer, bool>((player) => player.isPlaying);
+    final isPlaying = context.select<MediaPlayer, bool>(
+      (player) => player.isPlaying,
+    );
 
-    final isShowControl =
-        usePlayerUiStore().select(context, (state) => state.isShowControl);
+    final isShowControl = usePlayerUiStore().select(
+      context,
+      (state) => state.isShowControl,
+    );
     final zoom = usePlayerUiStore().select(context, (state) => state.zoom);
 
     final cursor = useMemoized(
-        () => isShowControl || !isPlaying
-            ? SystemMouseCursors.basic
-            : SystemMouseCursors.none,
-        [isShowControl, isPlaying]);
+      () => isShowControl || !isPlaying
+          ? SystemMouseCursors.basic
+          : SystemMouseCursors.none,
+      [isShowControl, isPlaying],
+    );
 
     // 亮度 / 音量：统一走 PlayerLevels（基准值 + 累计位移，不再逐帧累加）
     final levels = useMemoized(() => PlayerLevels(), []);
@@ -107,9 +111,7 @@ class GestureOverlay extends HookWidget {
         final savePending = appVolumeSaveTimer.value?.isActive ?? false;
         appVolumeSaveTimer.value?.cancel();
         if (savePending) {
-          unawaited(
-            useAppStore().updateVolume(useAppStore().state.volume),
-          );
+          unawaited(useAppStore().updateVolume(useAppStore().state.volume));
         }
       };
     }, const []);
@@ -160,7 +162,10 @@ class GestureOverlay extends HookWidget {
       // 单击在这里只有两种结果: 唤出 / 收起控制栏。
       // 唤出必须秒开（否则「点一下画面」要等 300ms 双击窗口），
       // 收起可以等窗口结束再确认 —— 这样双击快进不会顺手把控制栏收掉。
+      // 记录点击那一刻的意图：推迟期间自动隐藏定时器或按键可能已经改变
+      // 控制栏状态，到期执行时不能按当时状态再翻转一次。
       deferSingleTap: () => usePlayerUiStore().state.isShowControl,
+      readTapIntent: () => usePlayerUiStore().state.isShowControl,
       onHover: (event) {
         if (event.kind != PointerDeviceKind.touch) showControl();
       },
@@ -243,8 +248,8 @@ class GestureOverlay extends HookWidget {
                           icon: value == 0
                               ? Icons.brightness_low_rounded
                               : value < 1
-                                  ? Icons.brightness_medium_rounded
-                                  : Icons.brightness_high_rounded,
+                              ? Icons.brightness_medium_rounded
+                              : Icons.brightness_high_rounded,
                           child: _LevelBar(value: value),
                         ),
                       ),
@@ -262,8 +267,8 @@ class GestureOverlay extends HookWidget {
                           icon: value == 0
                               ? Icons.volume_mute_rounded
                               : value < 0.5
-                                  ? Icons.volume_down_rounded
-                                  : Icons.volume_up_rounded,
+                              ? Icons.volume_down_rounded
+                              : Icons.volume_up_rounded,
                           child: _LevelBar(value: value),
                         ),
                       ),
@@ -279,8 +284,8 @@ class GestureOverlay extends HookWidget {
                       icon: appVolumeHint.value == 0
                           ? Icons.volume_mute_rounded
                           : appVolumeHint.value! < 50
-                              ? Icons.volume_down_rounded
-                              : Icons.volume_up_rounded,
+                          ? Icons.volume_down_rounded
+                          : Icons.volume_up_rounded,
                       child: _LevelBar(value: appVolumeHint.value! / 100),
                     ),
                   ),

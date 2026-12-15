@@ -18,11 +18,7 @@ PlayQueueItem _item(
   ContentType type = ContentType.video,
   String? name,
 }) => PlayQueueItem(
-  file: FileItem(
-    name: name ?? 'f$index.mkv',
-    uri: uri,
-    type: type,
-  ),
+  file: FileItem(name: name ?? 'f$index.mkv', uri: uri, type: type),
   index: index,
 );
 
@@ -47,10 +43,10 @@ void main() {
       final decoded = decodeBackupContent(encoded);
       expect(decoded, isA<PlayQueueBackup>());
       final backup = decoded as PlayQueueBackup;
-      expect(
-        backup.state.playQueue.map((item) => item.file.uri),
-        [r'D:\v\a.mkv', 'https://ex.com/b.mp4'],
-      );
+      expect(backup.state.playQueue.map((item) => item.file.uri), [
+        r'D:\v\a.mkv',
+        'https://ex.com/b.mp4',
+      ]);
       expect(backup.state.currentIndex, 3);
       expect(backup.droppedEntries, 0);
     });
@@ -78,10 +74,18 @@ void main() {
     });
 
     test('兼容没有 format 包裹的裸状态', () {
-      final backup =
-          decodeBackupContent(jsonEncode({'playQueue': [], 'currentIndex': 0}))
-              as PlayQueueBackup;
+      final backup = decodeBackupContent(
+        jsonEncode({'playQueue': [], 'currentIndex': 0}),
+      ) as PlayQueueBackup;
       expect(backup.state.playQueue, isEmpty);
+    });
+
+    test('兼容当前 JsonPersistence 的 schema/data 落盘文件', () {
+      final state = _state([_item(0, '/v/a.mp4')], 0);
+      final content = jsonEncode({'schema': 1, 'data': state.toJson()});
+      final backup = decodeBackupContent(content) as PlayQueueBackup;
+      expect(backup.state.playQueue.single.file.uri, '/v/a.mp4');
+      expect(backup.state.currentIndex, 0);
     });
 
     test('无法识别的内容抛 FormatException', () {
@@ -117,8 +121,9 @@ void main() {
         },
       );
 
-      final decoded =
-          decodeBackupContent(encodePlayHistoryBackup(state)) as PlayHistoryBackup;
+      final decoded = decodeBackupContent(
+        encodePlayHistoryBackup(state),
+      ) as PlayHistoryBackup;
       expect(decoded.state.history, hasLength(1));
       expect(
         decoded.state.history.values.single.position,
@@ -137,11 +142,7 @@ void main() {
       ], 0);
 
       final lines = encodePlayQueueM3u8(state).trim().split('\n');
-      expect(lines, [
-        '#EXTM3U',
-        r'D:\v\a.mkv',
-        'https://ex.com/c.mp4',
-      ]);
+      expect(lines, ['#EXTM3U', r'D:\v\a.mkv', 'https://ex.com/c.mp4']);
       expect(m3u8EntryCount(state), 2);
     });
 
@@ -170,19 +171,10 @@ void main() {
 
   group('合并导入', () {
     test('接在末尾并重新编号，保留当前选中项', () {
-      final current = _state([
-        _item(0, '/a.mp4'),
-        _item(2, '/b.mp4'),
-      ], 2);
-      final imported = _state([
-        _item(0, '/c.mp4'),
-        _item(1, '/d.mp4'),
-      ], 0);
+      final current = _state([_item(0, '/a.mp4'), _item(2, '/b.mp4')], 2);
+      final imported = _state([_item(0, '/c.mp4'), _item(1, '/d.mp4')], 0);
 
-      final merged = mergePlayQueueImport(
-        current: current,
-        imported: imported,
-      );
+      final merged = mergePlayQueueImport(current: current, imported: imported);
 
       expect(merged.playQueue.map((item) => item.file.uri), [
         '/a.mp4',
@@ -207,10 +199,7 @@ void main() {
       final current = _state([_item(0, '/a.mp4')], -1);
       final imported = _state([_item(0, '/c.mp4')], 0);
 
-      final merged = mergePlayQueueImport(
-        current: current,
-        imported: imported,
-      );
+      final merged = mergePlayQueueImport(current: current, imported: imported);
       expect(merged.currentIndex, 1, reason: '导入后界面不能停在空态');
     });
   });

@@ -9,7 +9,9 @@ import 'package:iris/store/use_app_store.dart';
 import 'package:iris/store/use_play_queue_store.dart';
 import 'package:iris/store/use_player_ui_store.dart';
 import 'package:iris/store/use_storage_store.dart';
+import 'package:iris/utils/background_playback.dart';
 import 'package:iris/utils/logger.dart';
+import 'package:iris/utils/platform.dart';
 import 'package:iris/utils/short_video.dart';
 import 'package:media_kit/media_kit.dart';
 
@@ -68,6 +70,19 @@ void useShortVideoPoolLifecycle(
 }) {
   final ui = playerUiStore ?? usePlayerUiStore();
   void sync(AppLifecycleState? lifecycle) {
+    // Android 非画中画后台：装载完成或自动补播也不能出声；回到前台后由
+    // 下一帧的播放路径（或用户操作）重新决定，不在这里强制续播。
+    final pausedInBackground =
+        isAndroid &&
+        !ui.state.isPictureInPicture &&
+        shouldPauseOnBackground(
+          isAndroid: isAndroid,
+          lifecycle: lifecycle,
+          isInPictureInPicture: ui.state.isPictureInPicture,
+          autoPictureInPictureArmed: false,
+        );
+    pool.setPausedInBackground(pausedInBackground);
+    if (!pausedInBackground) pool.resumeIfPausedInBackground();
     if (ui.state.isPictureInPicture ||
         lifecycle == null ||
         lifecycle == AppLifecycleState.resumed) {

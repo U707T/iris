@@ -12,6 +12,8 @@ import 'package:iris/store/use_play_queue_store.dart';
 import 'package:iris/store/use_storage_store.dart';
 import 'package:iris/utils/logger.dart';
 import 'package:iris/utils/playback_error_reason.dart';
+import 'package:iris/utils/focus_pause.dart';
+import 'package:iris/utils/platform.dart';
 import 'package:iris/utils/replay_gain.dart';
 import 'package:iris/utils/wait_for_first_frame.dart';
 import 'package:media_kit/media_kit.dart';
@@ -31,6 +33,7 @@ class PlayerEngine {
     required this.loadError,
     required this.runtimeError,
     required this.init,
+    required this.clearRuntimeError,
   });
 
   final Player player;
@@ -59,6 +62,7 @@ class PlayerEngine {
   bool get errorIsRuntime => loadError == null && runtimeError != null;
 
   final Future<void> Function(FileItem file) init;
+  final VoidCallback clearRuntimeError;
 }
 
 /// 本地 / 网络源用不同的 open 超时: 15 秒对休眠的网络盘或慢速 WebDAV 可能
@@ -144,7 +148,14 @@ PlayerEngine usePlayerEngine(BuildContext context) {
             await waitForFirstFrame(controller);
           }
         },
-        shouldPlay: () => useAppStore().state.autoPlay,
+        shouldPlay: () {
+          final appStore = useAppStore().state;
+          return appStore.autoPlay &&
+              !shouldSkipAutoPlayForFocusLoss(
+                isDesktop: isDesktop,
+                pauseOnFocusLoss: appStore.pauseOnFocusLoss,
+              );
+        },
         play: player.play,
       );
 
@@ -195,5 +206,6 @@ PlayerEngine usePlayerEngine(BuildContext context) {
     loadError: session.loadError,
     runtimeError: session.runtimeError,
     init: init,
+    clearRuntimeError: session.clearRuntimeError,
   );
 }

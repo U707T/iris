@@ -12,8 +12,9 @@ import 'package:window_manager/window_manager.dart';
 /// `video_view.dart` 用 `zoom != 1.0` 决定是否套 Transform, 差一点点都会让
 /// 画面多走一层无意义的缩放。
 double resolveZoom(double zoom) {
-  final double clamped =
-      zoom < minZoom ? minZoom : (zoom > maxZoom ? maxZoom : zoom);
+  final double clamped = zoom < minZoom
+      ? minZoom
+      : (zoom > maxZoom ? maxZoom : zoom);
   if ((clamped - 1.0).abs() <= zoomSnapThreshold) return 1.0;
   return clamped;
 }
@@ -57,17 +58,23 @@ class PlayerUiStore extends Store<PlayerUiState> {
   }
 
   void toggleFlipH() {
-    set(state.copyWith(
-      rotateMode:
-          state.rotateMode == RotateMode.flipH ? RotateMode.none : RotateMode.flipH,
-    ));
+    set(
+      state.copyWith(
+        rotateMode: state.rotateMode == RotateMode.flipH
+            ? RotateMode.none
+            : RotateMode.flipH,
+      ),
+    );
   }
 
   void toggleFlipV() {
-    set(state.copyWith(
-      rotateMode:
-          state.rotateMode == RotateMode.flipV ? RotateMode.none : RotateMode.flipV,
-    ));
+    set(
+      state.copyWith(
+        rotateMode: state.rotateMode == RotateMode.flipV
+            ? RotateMode.none
+            : RotateMode.flipV,
+      ),
+    );
   }
 
   void resetRotate() => updateRotateMode(RotateMode.none);
@@ -121,6 +128,12 @@ class PlayerUiStore extends Store<PlayerUiState> {
   /// 一份镜像, 决定控制层要不要让位。
   void updatePictureInPicture(bool bool) {
     set(state.copyWith(isPictureInPicture: bool));
+  }
+
+  /// 桌面端「更多」MenuAnchor 不是路由，需要单独暴露打开状态给自动隐藏
+  /// 和播放器弹层判断。
+  void updateIsMoreMenuOpen(bool open) {
+    set(state.copyWith(isMoreMenuOpen: open));
   }
 }
 

@@ -104,6 +104,9 @@ class ShortVideoView extends HookWidget {
     // 长按加速播放（倍速的恢复逻辑与主窗口一致）
     final rateBeforeLongPress = useRef<double?>(null);
     final isLongPress = useState(false);
+    // 单击 / 双击中间都是「切换播放」：在收到点击时记录当时的意图，
+    // 延迟确认的单击到 300ms 后才执行时仍按那一刻的状态切换。
+    bool tapPaused() => context.read<MediaPlayer>().isPlaying;
 
     void onLongPressStart() {
       if (!context.read<MediaPlayer>().isPlaying) return;
@@ -211,9 +214,10 @@ class ShortVideoView extends HookWidget {
               // 短视频的单击是「播放 / 暂停」, 有副作用: 推迟到双击窗口结束,
               // 否则双击中间 1/3 会先暂停再播放 (能听见一次多余的停顿)
               deferSingleTap: () => true,
-              onTap: () => toggleShortVideoPlay(context),
+              onTap: () => toggleShortVideoPlay(context, paused: tapPaused()),
               // 双击中间 1/3 = 播放暂停（与主窗口一致）
-              onDoubleTapMiddle: () => toggleShortVideoPlay(context),
+              onDoubleTapMiddle: () =>
+                  toggleShortVideoPlay(context, paused: tapPaused()),
               onLongPressStart: onLongPressStart,
               onLongPressEnd: onLongPressEnd,
               child: Stack(

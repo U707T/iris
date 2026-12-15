@@ -34,12 +34,30 @@ Future<bool> isVisibleOnScreen(Rect rect) async {
         screen.visibleFrame,
         screen.scaleFactor,
       );
-      final intersect = logicalFrame.intersect(rect);
-      return intersect.width > 100 && intersect.height > 100;
+      return isWindowVisibleInFrame(rect, logicalFrame);
     });
   } catch (_) {
     return true;
   }
+}
+
+const double kWindowTitleBarHeight = 48;
+
+/// 窗口矩形与屏幕可见区的交集里，必须看得到顶部标题栏带；否则用户既
+/// 看不到关闭 / 最大化按钮，也没有拖动区可以救回窗口。
+bool isWindowVisibleInFrame(Rect window, Rect frame) {
+  if (window.width <= 100 || window.height <= 0) return false;
+  final topBandHeight = window.height < kWindowTitleBarHeight
+      ? window.height
+      : kWindowTitleBarHeight;
+  final topBand = Rect.fromLTWH(
+    window.left,
+    window.top,
+    window.width,
+    topBandHeight,
+  );
+  final intersect = frame.intersect(topBand);
+  return intersect.width > 100 && intersect.height >= topBandHeight - 1;
 }
 
 /// 物理像素矩形 → 逻辑像素矩形；`scaleFactor <= 0` 时原样返回。

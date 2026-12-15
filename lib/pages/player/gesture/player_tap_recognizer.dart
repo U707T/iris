@@ -55,9 +55,7 @@ class PlayerTapGestureRecognizer extends OneSequenceGestureRecognizer {
     bool Function(int buttons)? allowedButtonsFilter,
     this._deferSingleTap,
     this.doubleTapWindow = kDoubleTapWindow,
-  }) : super(
-         allowedButtonsFilter: allowedButtonsFilter ?? _primaryButtonOnly,
-       );
+  }) : super(allowedButtonsFilter: allowedButtonsFilter ?? _primaryButtonOnly);
 
   /// 只认主键。
   ///
@@ -83,6 +81,12 @@ class PlayerTapGestureRecognizer extends OneSequenceGestureRecognizer {
 
   /// 单击
   VoidCallback? onTap;
+
+  /// 推迟确认的单击在到期执行时，可以通过 [pendingTapIntent] 读到点击时
+  /// 由 [captureTapIntent] 记录的值，而不是执行时重新读取当前状态。
+  Object? pendingTapIntent;
+  Object? Function()? captureTapIntent;
+  Object? _pendingIntent;
 
   /// 双击（第二下抬起时触发），参数是抬起位置（用于左 / 中 / 右分区判定）
   void Function(Offset globalPosition)? onDoubleTap;
@@ -116,6 +120,7 @@ class PlayerTapGestureRecognizer extends OneSequenceGestureRecognizer {
     _downPosition = event.position;
     _upPosition = null;
     _wonArena = false;
+    pendingTapIntent = captureTapIntent?.call();
     startTrackingPointer(event.pointer, event.transform);
   }
 
@@ -165,21 +170,40 @@ class PlayerTapGestureRecognizer extends OneSequenceGestureRecognizer {
       // 第二下：撤销「待确认的单击」，只发双击
       _cancelPendingTap();
       _stopDoubleTapWindow();
-      onDoubleTap?.call(position);
+      pendingTapIntent = captureTapIntent?.call();
+      try {
+        onDoubleTap?.call(position);
+      } finally {
+        pendingTapIntent = null;
+      }
       return;
     }
 
     if (deferSingleTap) {
       _pendingPosition = position;
+      _pendingIntent = pendingTapIntent;
       _pendingTimer?.cancel();
       _pendingTimer = Timer(doubleTapWindow, () {
         _pendingTimer = null;
         final pending = _pendingPosition;
         _pendingPosition = null;
-        if (pending != null) onTap?.call();
+        pendingTapIntent = _pendingIntent;
+        _pendingIntent = null;
+        if (pending != null) {
+          try {
+            onTap?.call();
+          } finally {
+            pendingTapIntent = null;
+          }
+        }
       });
     } else {
-      onTap?.call();
+      pendingTapIntent = captureTapIntent?.call();
+      try {
+        onTap?.call();
+      } finally {
+        pendingTapIntent = null;
+      }
     }
 
     // 开一个新的双击窗口，等可能的第二下
@@ -201,6 +225,7 @@ class PlayerTapGestureRecognizer extends OneSequenceGestureRecognizer {
     _pendingTimer?.cancel();
     _pendingTimer = null;
     _pendingPosition = null;
+    pendingTapIntent = null;
   }
 
   void _reject() {

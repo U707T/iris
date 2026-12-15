@@ -233,6 +233,12 @@ void main() {
     expect(session.runtimeError, 'network disconnected');
     expect(session.loadError, isNull);
     expect(session.hasError, isTrue);
+    // 重试续播只清运行期错误，保留已装载身份和代际，不触发重新 open。
+    final generation = session.generation;
+    session.clearRuntimeError();
+    expect(session.hasError, isFalse);
+    expect(session.loadedIdentity, 'file');
+    expect(session.generation, generation);
     session.dispose();
     await errors.close();
   });

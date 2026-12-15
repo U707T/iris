@@ -8,6 +8,7 @@ import 'package:iris/store/use_app_store.dart';
 import 'package:iris/store/use_play_queue_store.dart';
 import 'package:iris/store/use_storage_store.dart';
 import 'package:iris/utils/file_size_convert.dart';
+import 'package:iris/utils/file_list_error_reason.dart';
 import 'package:iris/utils/get_localizations.dart';
 import 'package:iris/utils/logger.dart';
 import 'package:iris/utils/search_files.dart';
@@ -40,6 +41,8 @@ class SearchDialog extends HookWidget {
     final isSearching = useState(false);
     final results = useState<List<FileItem>>([]);
     final hasSearched = useState(false);
+    final searchError = useState<Object?>(null);
+    final failedDirectories = useState(0);
     final activeScan = useRef<DirectoryScan?>(null);
 
     useEffect(() {
@@ -56,9 +59,9 @@ class SearchDialog extends HookWidget {
       isSearching.value = true;
       hasSearched.value = true;
 
-      List<FileItem> files;
+      SearchResult result;
       try {
-        files = await searchFiles(
+        result = await searchFiles(
           storage: storage,
           basePath: currentPath,
           query: keyword,
@@ -66,13 +69,15 @@ class SearchDialog extends HookWidget {
         );
       } catch (e) {
         logger('Search failed: $e');
-        files = const [];
+        result = SearchResult(files: const [], error: e, failedDirectories: 1);
       }
 
       if (scan.isCancelled || !context.mounted) return;
 
       activeScan.value = null;
-      results.value = files;
+      results.value = result.files;
+      searchError.value = result.error;
+      failedDirectories.value = result.failedDirectories;
       isSearching.value = false;
     }
 
@@ -118,6 +123,8 @@ class SearchDialog extends HookWidget {
                     activeScan.value = null;
                     controller.clear();
                     results.value = [];
+                    searchError.value = null;
+                    failedDirectories.value = 0;
                     isSearching.value = false;
                     hasSearched.value = false;
                   },
@@ -139,8 +146,35 @@ class SearchDialog extends HookWidget {
                         ],
                       ),
                     )
+                  : searchError.value != null && results.value.isEmpty
+                  ? Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            fileListErrorLabel(
+                              t,
+                              classifyFileListError(searchError.value!),
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 12),
+                          OutlinedButton(
+                            onPressed: search,
+                            child: Text(t.retry),
+                          ),
+                        ],
+                      ),
+                    )
                   : !hasSearched.value
                   ? const Center(child: SizedBox())
+                  : results.value.isEmpty && failedDirectories.value > 0
+                  ? Center(
+                      child: Text(
+                        t.search_partial_failed(failedDirectories.value),
+                        textAlign: TextAlign.center,
+                      ),
+                    )
                   : results.value.isEmpty
                   ? Center(child: Text(t.no_search_results))
                   : ListView.builder(
