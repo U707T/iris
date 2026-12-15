@@ -42,7 +42,7 @@ abstract class AppState with _$AppState {
     @Default(false) bool autoResize,
     @Default(true) bool alwaysPlayFromBeginning,
     @Default(true) bool autoHideControls,
-    @Default(5) int controlHideDelaySeconds,
+    @Default(3) int controlHideDelaySeconds,
     @Default(SortBy.name) SortBy sortBy,
     @Default(SortOrder.asc) SortOrder sortOrder,
     @Default(true) bool folderFirst,
@@ -59,6 +59,10 @@ abstract class AppState with _$AppState {
     /// 回放音量均衡（libmpv `replaygain=track`）。只对带 ReplayGain 标签的
     /// 音频生效，无标签文件的播放行为不变。
     @Default(false) bool replayGain,
+
+    /// 桌面端「窗口失焦暂停」：失去焦点时暂停播放，重新聚焦时续播由它暂停的
+    /// 内容。默认关闭，行为与升级前一致。
+    @Default(false) bool pauseOnFocusLoss,
 
     /// 桌面画中画小窗的位置与尺寸（left / top / width / height，逻辑像素）。
     /// 必须与 [windowBounds] 分开存：共用一份的话「退出小窗后主窗口变成

@@ -77,6 +77,7 @@
   "password": "密码",
   "path": "路径",
   "pause": "暂停",
+  "pause_on_focus_loss": "窗口失去焦点时暂停",
   "play": "播放",
   "play_queue": "播放队列",
   "queue_empty": "播放队列为空",

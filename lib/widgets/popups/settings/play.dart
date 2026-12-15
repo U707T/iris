@@ -63,6 +63,10 @@ class Play extends HookWidget {
       context,
       (state) => state.replayGain,
     );
+    final bool pauseOnFocusLoss = useAppStore().select(
+      context,
+      (state) => state.pauseOnFocusLoss,
+    );
 
     final orientationLabels = {
       ScreenOrientation.device: t.device,
@@ -154,6 +158,12 @@ class Play extends HookWidget {
         if (isDesktop)
           PanelSection(
             children: [
+              SettingRow(
+                icon: Icons.center_focus_weak_rounded,
+                label: t.pause_on_focus_loss,
+                toggle: pauseOnFocusLoss,
+                onToggle: (_) => useAppStore().togglePauseOnFocusLoss(),
+              ),
               SettingRow(
                 icon: Icons.aspect_ratio_rounded,
                 label: t.auto_resize,

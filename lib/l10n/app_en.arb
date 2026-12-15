@@ -77,6 +77,7 @@
   "password": "Password",
   "path": "Path",
   "pause": "Pause",
+  "pause_on_focus_loss": "Pause when window loses focus",
   "play": "Play",
   "play_queue": "Play queue",
   "queue_empty": "Play queue is empty",

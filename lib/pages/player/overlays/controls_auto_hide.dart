@@ -30,7 +30,7 @@ class ControlsAutoHide {
     required this.writeControls,
     required this.readMinimal,
     required this.writeMinimal,
-    this.delay = const Duration(seconds: 5),
+    this.delay = const Duration(seconds: 3),
   });
 
   /// 读取 / 写入实际显示状态（接到 `PlayerUiStore` 上，测试里换成局部变量）

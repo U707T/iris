@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_zustand/flutter_zustand.dart';
 import 'package:iris/hooks/player/use_picture_in_picture.dart';
+import 'package:iris/hooks/player/use_focus_pause.dart';
 import 'package:iris/hooks/use_app_lifecycle.dart';
 import 'package:iris/hooks/use_cover.dart';
 import 'package:iris/hooks/use_keyboard.dart';
@@ -115,6 +116,8 @@ class Player extends HookWidget {
           : playQueue[currentPlayIndex].file,
       [playQueue, currentPlayIndex],
     );
+
+    useFocusPause(mediaKey: file?.uri);
 
     final title = useMemoized(
       () => file != null
