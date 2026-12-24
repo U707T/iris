@@ -16,6 +16,9 @@ Assert-UpdateSource 'https://github.com/U707T/iris/releases/download/v2.8.2/IRIS
 Assert-Throws { Assert-UpdateSource 'https://github.com/U707T/iris/releases/latest/download/IRIS-windows.zip' ('a' * 64) } 'Floating release URL accepted'
 Assert-Throws { Assert-UpdateSource 'https://example.com/U707T/iris/releases/download/v2.8.2/IRIS-windows.zip' ('a' * 64) } 'Foreign host accepted'
 Assert-Throws { Assert-UpdateSource 'https://github.com/U707T/iris/releases/download/v2.8.2/IRIS-windows.zip' 'bad' } 'Bad digest accepted'
+# 应用用 Windows PowerShell 5.1 启动更新器，那里没有 SHA256.HashData；
+# 互斥名改用 Create()/ComputeHash，这里固定一个已知向量防止回退到不可用 API。
+Assert-True ((Get-Sha256Hex 'abc') -eq 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad') 'Get-Sha256Hex mismatch'
 
 $payload = New-Item -ItemType Directory (Join-Path $fixture 'payload')
 $target = New-Item -ItemType Directory (Join-Path $fixture 'target with spaces')

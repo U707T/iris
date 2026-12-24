@@ -82,7 +82,11 @@ class ReleaseDialog extends HookWidget {
             '-ReadyFile',
             ready.path,
             '-ParentProcessId',
-            '$pid',
+            // 传本进程真实 PID：更新器要等这个进程退出才替换文件。
+            // 写成字面量 '$pid' 会被 PowerShell 当成字符串绑定到 [int] 参数，
+            // 5.1 直接报「Cannot convert value "$pid" to type System.Int32」，
+            // 更新器根本起不来（ready 文件永远不出现）。
+            pid.toString(),
           ],
           workingDirectory: staging.path,
           mode: ProcessStartMode.detached,

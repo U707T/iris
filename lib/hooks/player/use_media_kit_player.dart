@@ -90,6 +90,7 @@ MediaKitPlayer useMediaKitPlayer(BuildContext context) {
     duration: streams.duration,
     alwaysPlayFromBeginning: alwaysPlayFromBeginning,
     history: history,
+    loadGeneration: engine.loadedGeneration,
   );
 
   // 播完自动连播（“下一条是谁”的规则见 queue_navigation.dart）
@@ -127,6 +128,9 @@ MediaKitPlayer useMediaKitPlayer(BuildContext context) {
   // 用户中途暂停不会被抢回播放。
   useEffect(() {
     if (!autoPlay) return null;
+    // Android 非画中画后台: 这条路径同样不能出声 (装载刚结束 / 停在开头时
+    // 补播)。后台的播放意图已经记在 BackgroundPlaybackState, 回前台续播。
+    if (BackgroundPlaybackState.isHeldInBackground) return null;
     if (file == null || engine.isInitializing || engine.error != null) {
       return null;
     }

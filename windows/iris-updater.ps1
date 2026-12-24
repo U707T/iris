@@ -19,6 +19,18 @@ function Assert-UpdateSource([string]$Url, [string]$Digest) {
     }
 }
 
+function Get-Sha256Hex([string]$Text) {
+    # 应用用 Windows PowerShell 5.1（.NET Framework）启动本脚本，那里没有
+    # SHA256.HashData（.NET 5+ 才提供），只能用 Create()/ComputeHash。
+    $algorithm = [Security.Cryptography.SHA256]::Create()
+    try {
+        $digest = $algorithm.ComputeHash([Text.Encoding]::UTF8.GetBytes($Text))
+    } finally {
+        $algorithm.Dispose()
+    }
+    return [BitConverter]::ToString($digest).Replace('-', '')
+}
+
 function Expand-ValidatedPackage([string]$Archive, [string]$Destination) {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = [IO.Compression.ZipFile]::OpenRead($Archive)
@@ -124,9 +136,7 @@ try {
         throw 'Invalid updater readiness path.'
     }
     # Only one updater may replace files in a given installation directory.
-    $mutexName = 'Local\IRIS-Update-' + [BitConverter]::ToString(
-        [Security.Cryptography.SHA256]::HashData(
-            [Text.Encoding]::UTF8.GetBytes($verifiedTarget.ToLowerInvariant()))).Replace('-', '')
+    $mutexName = 'Local\IRIS-Update-' + (Get-Sha256Hex $verifiedTarget.ToLowerInvariant())
     $updateMutex = New-Object System.Threading.Mutex($false, $mutexName)
     try {
         $hasMutex = $updateMutex.WaitOne(0)

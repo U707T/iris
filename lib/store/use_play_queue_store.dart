@@ -48,7 +48,7 @@ class PlayQueueStore extends PersistentStore<PlayQueueState> {
   /// 否则会出现"索引被存了、队列却没存"的错位 (重启后索引指向不存在的条目)。
   ///
   /// 具体策略见 [persistedQueueState]: 混合队列只剔除 content:// 条目,
-  /// 而不是整份丢弃; 删除路径额外要求"全 SAF 时写空", 免得刚删掉的条目复活。
+  /// 而不是整份丢弃; 删除路径见 [remove] 的落盘判定。
   Future<void> _saveQueue({bool keepPreviousWhenEmpty = true}) async {
     if (!isLoaded) await ready;
     final snapshot = persistedQueueState(
@@ -142,8 +142,17 @@ class PlayQueueStore extends PersistentStore<PlayQueueState> {
         set(state.copyWith(playQueue: [...state.playQueue]..remove(item)));
       }
     }
-    // 删除路径不能"全 SAF 就保留旧快照": 否则刚删掉的本地条目会在重启后复活
-    await _saveQueue(keepPreviousWhenEmpty: false);
+    // 删除路径的落盘判定:
+    // - 删掉的是可恢复项 (本地 / 网络): 剩下的 SAF 条目不能落盘, 这时必须
+    //   写空快照, 否则刚删掉的本地条目会在重启后复活;
+    // - 删掉只是会话级 (SAF) 条目: 这份临时队列本来就没落盘, 删它不该把
+    //   上一个真正的队列快照 (例如打开 SAF 之前的那份队列) 冲成空。
+    final removedRestorable = !isSessionOnlyUri(item.file.uri);
+    final hasRestorable = state.playQueue.any(
+      (entry) => !isSessionOnlyUri(entry.file.uri),
+    );
+    if (!removedRestorable && !hasRestorable) return;
+    await _saveQueue(keepPreviousWhenEmpty: !removedRestorable);
   }
 
   Future<void> previous() async {

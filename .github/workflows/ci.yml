@@ -90,6 +90,13 @@ jobs:
       - name: Test portable updater transactions
         shell: pwsh
         run: ./test/updater_test.ps1
+      # 应用用 Windows PowerShell 5.1 启动更新器，而 pwsh 7 跑得过不代表 5.1 能跑：
+      # .NET 5+ 独有 API（如 SHA256.HashData）在 5.1 上直接抛错，必须用真实运行时回归。
+      - name: Test portable updater under Windows PowerShell 5.1
+        shell: pwsh
+        run: |
+          powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ./test/updater_test.ps1
+          if ($LASTEXITCODE -ne 0) { throw "updater_test.ps1 failed under Windows PowerShell 5.1" }
       - name: Build Flutter application for Windows
         run: flutter build windows
       - name: Create ZIP archive

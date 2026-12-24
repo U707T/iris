@@ -27,6 +27,7 @@ class PlayerEngine {
     required this.currentPlayIndex,
     required this.entryIndex,
     required this.isReady,
+    required this.loadedGeneration,
     required this.ownsCurrentMedia,
     required this.file,
     required this.isInitializing,
@@ -42,6 +43,11 @@ class PlayerEngine {
   final int currentPlayIndex;
   final int entryIndex;
   final bool isReady;
+
+  /// 最近一次**成功装载**的代次 (见 [PlaybackLoadedGeneration]): 同一份媒体
+  /// 重新 open 会拿到新代次, 运行期错误则保持原值。
+  final int loadedGeneration;
+
   final bool Function() ownsCurrentMedia;
   final FileItem? file;
   final bool isInitializing;
@@ -63,6 +69,61 @@ class PlayerEngine {
 
   final Future<void> Function(FileItem file) init;
   final VoidCallback clearRuntimeError;
+}
+
+/// 「成功装载」代次的去重记录。
+///
+/// 装载成功一次就前进一代; 换片 / 重新 open 都会拿到新的代次。
+/// 运行期错误 (后端 error 流) **不**前进: 清错重试续的是同一份媒体与位置,
+/// 进度恢复不能因为 `isReady` 短暂变 false 而重放一次 seek (见
+/// `use_player_progress.dart`)。
+class PlaybackLoadedGeneration {
+  int _value = 0;
+  Object? _key;
+
+  /// 当前代次; 0 表示还没有成功装载过。
+  int get value => _value;
+
+  /// 每次 build 调用: [ready] 为 true 且 [key] 与上次成功装载不同就前进一次。
+  int update({required bool ready, required Object? key}) {
+    if (!ready || key == null) return _value;
+    if (key == _key) return _value;
+    _key = key;
+    return ++_value;
+  }
+}
+
+/// 进程级的「后台自动暂停」状态 (Android 非画中画后台)。
+///
+/// 由 `use_app_lifecycle` 的生命周期回调写入: 后台期间保持
+/// [isHeldInBackground], 于是装载完成 / 自动补播的 open 不会在后台出声;
+/// 只有由后台策略暂停的内容才记 [pausedByBackground], 回前台只续播它。
+/// 只描述生命周期, 不参与持久化。
+class BackgroundPlaybackState {
+  BackgroundPlaybackState._();
+
+  static bool _heldInBackground = false;
+  static bool _pausedByBackground = false;
+
+  /// 当前是否处于"后台按住自动播放"的时间窗。
+  static bool get isHeldInBackground => _heldInBackground;
+
+  /// 是否欠用户一次回前台续播 (只记录由后台策略造成的暂停)。
+  static bool get pausedByBackground => _pausedByBackground;
+
+  static void setHeldInBackground(bool held) {
+    _heldInBackground = held;
+  }
+
+  static void setPausedByBackground(bool paused) {
+    _pausedByBackground = paused;
+  }
+
+  /// 卸载播放页 / 测试夹具重置。
+  static void reset() {
+    _heldInBackground = false;
+    _pausedByBackground = false;
+  }
 }
 
 /// 本地 / 网络源用不同的 open 超时: 15 秒对休眠的网络盘或慢速 WebDAV 可能
@@ -150,11 +211,24 @@ PlayerEngine usePlayerEngine(BuildContext context) {
         },
         shouldPlay: () {
           final appStore = useAppStore().state;
-          return appStore.autoPlay &&
+          final bool shouldAutoPlay =
+              appStore.autoPlay &&
               !shouldSkipAutoPlayForFocusLoss(
                 isDesktop: isDesktop,
                 pauseOnFocusLoss: appStore.pauseOnFocusLoss,
               );
+          // 后台期间才完成的 open 不能出声: 外壳的 Video 只能在"已经在播放"
+          // 时暂停 (见 video_texture.dart), 靠它兜不住这条路径。
+          if (BackgroundPlaybackState.isHeldInBackground) {
+            // 只有"本来会播"(autoPlay 允许) 的装载才欠一次回前台续播:
+            // autoPlay=false 时用户并不期望它开始播放, 不能借后台把这条
+            // 播放意图记下来, 否则回前台会抢在用户意之外出声。
+            if (shouldAutoPlay) {
+              BackgroundPlaybackState.setPausedByBackground(true);
+            }
+            return false;
+          }
+          return shouldAutoPlay;
         },
         play: player.play,
       );
@@ -188,17 +262,25 @@ PlayerEngine usePlayerEngine(BuildContext context) {
     invalidate: session.invalidate,
   );
 
+  final bool isReady =
+      file != null &&
+      !session.initializing &&
+      !session.hasError &&
+      session.loadedIdentity == (file, currentIndex);
+
+  // 成功装载代次: 装载成功且代际没有被换片作废时才前进。运行期错误不改
+  // 代次 —— 清错重试还是同一次装载, 进度恢复不能重放。
+  final loadedGeneration = useMemoized(PlaybackLoadedGeneration.new)
+      .update(ready: isReady, key: (file, currentIndex, session.generation));
+
   return PlayerEngine(
     player: player,
     controller: controller,
     playQueue: playQueue,
     currentPlayIndex: currentPlayIndex,
     entryIndex: currentIndex,
-    isReady:
-        file != null &&
-        !session.initializing &&
-        !session.hasError &&
-        session.loadedIdentity == (file, currentIndex),
+    isReady: isReady,
+    loadedGeneration: loadedGeneration,
     ownsCurrentMedia: () =>
         file != null && session.loadedIdentity == (file, currentIndex),
     file: file,
